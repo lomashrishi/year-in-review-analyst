@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Database, Lock, Sparkles, TrendingUp, X } from 'lucide-react';
 import { DataIngestionPanel } from './components/DataIngestionPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
@@ -37,13 +37,26 @@ const PanelFallback: React.FC = () => (
 );
 
 const WorkspaceShell: React.FC = () => {
-  const { activeTab, statusAnnouncement, errorBanner, clearErrorBanner } = useYearReview();
+  const {
+    activeTab,
+    statusAnnouncement,
+    errorBanner,
+    clearErrorBanner,
+    sources,
+    report,
+    shareableStory,
+    currentUser,
+    apiKey,
+    useLocalPreview,
+  } = useYearReview();
+
+  const isGemini = Boolean(apiKey.trim()) && !useLocalPreview;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen flex flex-col bg-stone-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
       >
         Skip to main content
       </a>
@@ -55,6 +68,66 @@ const WorkspaceShell: React.FC = () => {
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>
+
+        {/* Flagship KPI Summary Bar */}
+        <section
+          aria-label="Workspace metrics overview"
+          className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3"
+        >
+          <div className="rounded-2xl border border-orange-200/80 dark:border-orange-900/50 bg-gradient-to-br from-white to-orange-50/70 dark:from-slate-900 dark:to-orange-950/20 p-4 shadow-sm flex items-center gap-3">
+            <div className="rounded-xl bg-orange-500/15 p-2.5 text-orange-700 dark:text-orange-300">
+              <Database className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Sources
+              </p>
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white">{sources.length} Loaded</p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-gradient-to-br from-white to-indigo-50/70 dark:from-slate-900 dark:to-indigo-950/20 p-4 shadow-sm flex items-center gap-3">
+            <div className="rounded-xl bg-indigo-500/15 p-2.5 text-indigo-700 dark:text-indigo-300">
+              <TrendingUp className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Insights
+              </p>
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {report ? `${report.insights.length} Grounded` : 'Ready'}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-amber-200/80 dark:border-amber-900/50 bg-gradient-to-br from-white to-amber-50/70 dark:from-slate-900 dark:to-amber-950/20 p-4 shadow-sm flex items-center gap-3">
+            <div className="rounded-xl bg-amber-500/15 p-2.5 text-amber-800 dark:text-amber-300">
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Privacy Guard
+              </p>
+              <p className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {shareableStory.redactedCount} Excluded
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-gradient-to-br from-white to-emerald-50/70 dark:from-slate-900 dark:to-emerald-950/20 p-4 shadow-sm flex items-center gap-3">
+            <div className="rounded-xl bg-emerald-500/15 p-2.5 text-emerald-700 dark:text-emerald-300">
+              <Sparkles className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                {currentUser ? currentUser.name : 'Guest Analyst'}
+              </p>
+              <p className="truncate text-lg font-extrabold text-slate-900 dark:text-white">
+                {isGemini ? 'Gemini AI' : 'Local Preview'}
+              </p>
+            </div>
+          </div>
+        </section>
 
         {errorBanner && (
           <div

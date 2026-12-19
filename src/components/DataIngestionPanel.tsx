@@ -56,10 +56,13 @@ export const DataIngestionPanel: React.FC = () => {
 
   return (
     <section aria-labelledby="ingest-heading" className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-gradient-to-br from-white via-white to-indigo-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-6 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 id="ingest-heading" className="text-xl font-bold text-slate-900 dark:text-white">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center rounded-full bg-orange-100 dark:bg-orange-950/70 border border-orange-300 dark:border-orange-800 px-2.5 py-0.5 text-[11px] font-bold text-orange-900 dark:text-orange-200">
+              Namaste! Step 1 &bull; Bring Your Year&apos;s Story
+            </span>
+            <h2 id="ingest-heading" className="text-xl font-extrabold text-slate-900 dark:text-white">
               Bring Your Year&apos;s Data Together
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">

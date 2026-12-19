@@ -20,9 +20,13 @@ export const Header: React.FC = () => {
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md shadow-sm">
+      <div
+        aria-hidden="true"
+        className="h-1 w-full bg-gradient-to-r from-orange-500 via-indigo-500 to-emerald-500"
+      />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white shadow-md shadow-indigo-600/20">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 via-indigo-600 to-emerald-600 text-white shadow-md shadow-indigo-600/25">
             <Sparkles className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
@@ -30,13 +34,13 @@ export const Header: React.FC = () => {
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                 Year-in-Review Analyst
               </h1>
-              <span className="hidden sm:inline-flex items-center rounded-full bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                GenAI Studio
+              <span className="hidden sm:inline-flex items-center rounded-full bg-gradient-to-r from-orange-500/15 to-emerald-500/15 border border-orange-400/40 dark:border-orange-500/40 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-800 dark:text-orange-200">
+                Build with AI
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              <span>Evidence-Grounded Reflection &amp; Privacy-Safe Storyteller</span>
+              <span>Honest AI Reflection &bull; Privacy-Verified Storyteller</span>
             </p>
           </div>
         </div>
