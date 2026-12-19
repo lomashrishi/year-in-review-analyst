@@ -1,0 +1,578 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { SAMPLE_YEAR_FILES } from '../data/sampleYearDataset';
+import {
+  askYearQuestion,
+  challengeInsightWithAI,
+  generateNextYearPlan,
+  generateYearSynthesis,
+} from '../services/geminiService';
+import type {
+  ActionPlan,
+  ActiveTab,
+  ChatMessage,
+  DataSource,
+  ShareableStory,
+  SourceCategory,
+  SourceFormat,
+  SynthesisReport,
+  ThemeMode,
+} from '../types';
+import { parseSourceContent } from '../utils/parsers';
+import { buildShareableStory } from '../utils/privacyFilter';
+import { sanitizeTextInput, validateFileInput } from '../utils/sanitizer';
+
+const STORAGE_KEY = 'yira_workspace_v1';
+const SESSION_API_KEY = 'yira_session_gemini_key';
+
+interface PersistedWorkspace {
+  sources: DataSource[];
+  report: SynthesisReport | null;
+  chatMessages: ChatMessage[];
+  actionPlan: ActionPlan | null;
+  theme: ThemeMode;
+  useLocalPreview: boolean;
+}
+
+interface YearReviewContextValue {
+  activeTab: ActiveTab;
+  setActiveTab: (tab: ActiveTab) => void;
+  theme: ThemeMode;
+  toggleTheme: () => void;
+  apiKey: string;
+  setSessionApiKey: (key: string) => void;
+  hasEnvApiKey: boolean;
+  useLocalPreview: boolean;
+  setUseLocalPreview: (val: boolean) => void;
+  isApiModalOpen: boolean;
+  setIsApiModalOpen: (open: boolean) => void;
+  sources: DataSource[];
+  report: SynthesisReport | null;
+  chatMessages: ChatMessage[];
+  actionPlan: ActionPlan | null;
+  shareableStory: ShareableStory;
+  isSynthesizing: boolean;
+  isChatLoading: boolean;
+  isPlanLoading: boolean;
+  challengingInsightId: string | null;
+  statusAnnouncement: string;
+  errorBanner: string | null;
+  clearErrorBanner: () => void;
+  addFiles: (files: FileList | File[], categoryOverride?: SourceCategory) => Promise<string[]>;
+  addPastedSource: (name: string, category: SourceCategory, format: SourceFormat, content: string) => string | null;
+  loadSampleDataset: () => void;
+  removeSource: (id: string) => void;
+  toggleSourcePrivacy: (id: string) => void;
+  toggleInsightPrivacy: (id: string) => void;
+  toggleChatPrivacy: (id: string) => void;
+  runSynthesis: () => Promise<void>;
+  sendChatQuestion: (question: string) => Promise<void>;
+  challengeInsight: (insightId: string, counterContext: string) => Promise<void>;
+  runActionPlanGeneration: () => Promise<void>;
+  clearAllData: () => void;
+}
+
+const YearReviewContext = createContext<YearReviewContextValue | null>(null);
+
+function inferCategoryFromFilename(name: string, format: SourceFormat): SourceCategory {
+  const lower = name.toLowerCase();
+  if (format === 'ics' || lower.includes('calendar') || lower.includes('cal')) return 'calendar';
+  if (lower.includes('expense') || lower.includes('spend') || lower.includes('budget')) return 'expense';
+  if (lower.includes('project') || lower.includes('retro') || lower.includes('sprint')) return 'project';
+  return 'journal';
+}
+
+function loadInitialWorkspace(): PersistedWorkspace {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
+      return {
+        sources: Array.isArray(parsed.sources) ? parsed.sources : [],
+        report: parsed.report ?? null,
+        chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
+        actionPlan: parsed.actionPlan ?? null,
+        theme: parsed.theme === 'light' ? 'light' : 'dark',
+        useLocalPreview: typeof parsed.useLocalPreview === 'boolean' ? parsed.useLocalPreview : false,
+      };
+    }
+  } catch {
+    // Ignore corrupt localStorage
+  }
+  return {
+    sources: [],
+    report: null,
+    chatMessages: [],
+    actionPlan: null,
+    theme: 'dark',
+    useLocalPreview: false,
+  };
+}
+
+export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const envApiKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
+  const initial = useMemo(() => loadInitialWorkspace(), []);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('ingest');
+  const [theme, setTheme] = useState<ThemeMode>(initial.theme);
+  const [sessionKey, setSessionKeyState] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem(SESSION_API_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [useLocalPreview, setUseLocalPreview] = useState<boolean>(
+    initial.useLocalPreview || (!envApiKey && !sessionStorage.getItem(SESSION_API_KEY)),
+  );
+  const [isApiModalOpen, setIsApiModalOpen] = useState(false);
+
+  const [sources, setSources] = useState<DataSource[]>(initial.sources);
+  const [report, setReport] = useState<SynthesisReport | null>(initial.report);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(initial.chatMessages);
+  const [actionPlan, setActionPlan] = useState<ActionPlan | null>(initial.actionPlan);
+
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [isChatLoading, setIsChatLoading] = useState(false);
+  const [isPlanLoading, setIsPlanLoading] = useState(false);
+  const [challengingInsightId, setChallengingInsightId] = useState<string | null>(null);
+  const [statusAnnouncement, setStatusAnnouncement] = useState('');
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const effectiveApiKey = sessionKey || envApiKey;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      const payload: PersistedWorkspace = {
+        sources,
+        report,
+        chatMessages,
+        actionPlan,
+        theme,
+        useLocalPreview,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }, [sources, report, chatMessages, actionPlan, theme, useLocalPreview]);
+
+  const setSessionApiKey = useCallback((key: string) => {
+    const trimmed = key.trim();
+    setSessionKeyState(trimmed);
+    try {
+      if (trimmed) {
+        sessionStorage.setItem(SESSION_API_KEY, trimmed);
+        setUseLocalPreview(false);
+      } else {
+        sessionStorage.removeItem(SESSION_API_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage error
+    }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const clearErrorBanner = useCallback(() => setErrorBanner(null), []);
+
+  const createSourceFromRaw = useCallback(
+    (name: string, category: SourceCategory, format: SourceFormat, rawText: string, defaultPrivate = false): { source?: DataSource; error?: string } => {
+      const sanitized = sanitizeTextInput(rawText);
+      const parsed = parseSourceContent(name, category, format, sanitized);
+      if (parsed.error) {
+        return { error: parsed.error };
+      }
+
+      const source: DataSource = {
+        id: `src-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: sanitizeTextInput(name),
+        category,
+        format,
+        sizeBytes: new Blob([sanitized]).size,
+        rawContent: sanitized,
+        compactSummary: parsed.compactSummary,
+        records: parsed.records,
+        isPrivate: defaultPrivate,
+        uploadedAt: new Date().toISOString(),
+      };
+      return { source };
+    },
+    [],
+  );
+
+  const addFiles = useCallback(
+    async (files: FileList | File[], categoryOverride?: SourceCategory): Promise<string[]> => {
+      const fileArray = Array.from(files);
+      const errors: string[] = [];
+      const newSources: DataSource[] = [];
+
+      for (const file of fileArray) {
+        const validation = validateFileInput(file.name, file.size);
+        if (!validation.valid || !validation.format) {
+          errors.push(validation.error || `Invalid file: ${file.name}`);
+          continue;
+        }
+        try {
+          const text = await file.text();
+          const category = categoryOverride ?? inferCategoryFromFilename(file.name, validation.format);
+          const result = createSourceFromRaw(file.name, category, validation.format, text);
+          if (result.error) {
+            errors.push(result.error);
+          } else if (result.source) {
+            newSources.push(result.source);
+          }
+        } catch {
+          errors.push(`Failed to read "${file.name}".`);
+        }
+      }
+
+      if (newSources.length > 0) {
+        setSources((prev) => [...prev, ...newSources]);
+        setStatusAnnouncement(`Added ${newSources.length} data source(s).`);
+      }
+      if (errors.length > 0) {
+        setErrorBanner(errors.join(' '));
+      }
+      return errors;
+    },
+    [createSourceFromRaw],
+  );
+
+  const addPastedSource = useCallback(
+    (name: string, category: SourceCategory, format: SourceFormat, content: string): string | null => {
+      const cleanName = name.trim() || `pasted-${category}.${format}`;
+      const byteSize = new Blob([content]).size;
+      const validation = validateFileInput(
+        cleanName.includes('.') ? cleanName : `${cleanName}.${format}`,
+        byteSize,
+      );
+      if (!validation.valid) {
+        return validation.error || 'Invalid pasted content.';
+      }
+      const result = createSourceFromRaw(cleanName, category, format, content);
+      if (result.error || !result.source) {
+        return result.error || 'Unable to parse pasted content.';
+      }
+      setSources((prev) => [...prev, result.source!]);
+      setStatusAnnouncement(`Added pasted source "${result.source.name}".`);
+      setErrorBanner(null);
+      return null;
+    },
+    [createSourceFromRaw],
+  );
+
+  const loadSampleDataset = useCallback(() => {
+    const loaded: DataSource[] = [];
+    for (const spec of SAMPLE_YEAR_FILES) {
+      const res = createSourceFromRaw(spec.name, spec.category, spec.format, spec.content, Boolean(spec.defaultPrivate));
+      if (res.source) loaded.push(res.source);
+    }
+    setSources(loaded);
+    setReport(null);
+    setChatMessages([]);
+    setActionPlan(null);
+    setErrorBanner(null);
+    setStatusAnnouncement('Loaded 4 realistic sample Q1–Q4 sources ready for AI synthesis.');
+  }, [createSourceFromRaw]);
+
+  const removeSource = useCallback((id: string) => {
+    setSources((prev) => prev.filter((s) => s.id !== id));
+    setStatusAnnouncement('Removed data source.');
+  }, []);
+
+  const toggleSourcePrivacy = useCallback((id: string) => {
+    setSources((prev) => prev.map((s) => (s.id === id ? { ...s, isPrivate: !s.isPrivate } : s)));
+  }, []);
+
+  const toggleInsightPrivacy = useCallback((id: string) => {
+    setReport((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        insights: prev.insights.map((ins) => (ins.id === id ? { ...ins, isPrivate: !ins.isPrivate } : ins)),
+      };
+    });
+  }, []);
+
+  const toggleChatPrivacy = useCallback((id: string) => {
+    setChatMessages((prev) => prev.map((m) => (m.id === id ? { ...m, isPrivate: !m.isPrivate } : m)));
+  }, []);
+
+  const runSynthesis = useCallback(async () => {
+    if (sources.length === 0) {
+      setErrorBanner('Upload at least one source or click "Load Sample Year Dataset" before synthesizing.');
+      return;
+    }
+
+    setIsSynthesizing(true);
+    setErrorBanner(null);
+    setStatusAnnouncement('Analyzing your year-in-review sources and grounding citations...');
+
+    try {
+      const { report: nextReport, fallbackNotice } = await generateYearSynthesis(
+        sources,
+        { apiKey: effectiveApiKey },
+        useLocalPreview,
+      );
+      setReport(nextReport);
+      setActiveTab('insights');
+      if (fallbackNotice) {
+        setErrorBanner(fallbackNotice);
+      }
+      setStatusAnnouncement(
+        `Synthesis complete: ${nextReport.insights.length} insights generated in ${
+          nextReport.mode === 'gemini' ? 'Gemini AI' : 'Local Preview'
+        } mode.`,
+      );
+    } finally {
+      setIsSynthesizing(false);
+    }
+  }, [sources, effectiveApiKey, useLocalPreview]);
+
+  const sendChatQuestion = useCallback(
+    async (question: string) => {
+      const trimmed = question.trim();
+      if (!trimmed) return;
+      if (sources.length === 0) {
+        setErrorBanner('Please load or upload data sources before asking questions.');
+        return;
+      }
+
+      const userMsg: ChatMessage = {
+        id: `chat-u-${Date.now()}`,
+        role: 'user',
+        content: sanitizeTextInput(trimmed),
+        isPrivate: false,
+        timestamp: new Date().toISOString(),
+      };
+
+      setChatMessages((prev) => [...prev, userMsg]);
+      setIsChatLoading(true);
+      setErrorBanner(null);
+      setStatusAnnouncement('Searching your year records to answer your question...');
+
+      try {
+        const res = await askYearQuestion(
+          trimmed,
+          sources,
+          report,
+          [...chatMessages, userMsg],
+          { apiKey: effectiveApiKey },
+          useLocalPreview,
+        );
+
+        const aiMsg: ChatMessage = {
+          id: `chat-a-${Date.now()}`,
+          role: 'assistant',
+          content: res.answer,
+          citations: res.citations,
+          insufficientEvidence: res.insufficientEvidence,
+          isPrivate: false,
+          timestamp: new Date().toISOString(),
+        };
+
+        setChatMessages((prev) => [...prev, aiMsg]);
+        if (res.fallbackNotice) setErrorBanner(res.fallbackNotice);
+        setStatusAnnouncement('Answer ready.');
+      } finally {
+        setIsChatLoading(false);
+      }
+    },
+    [sources, report, chatMessages, effectiveApiKey, useLocalPreview],
+  );
+
+  const challengeInsight = useCallback(
+    async (insightId: string, counterContext: string) => {
+      if (!report || !counterContext.trim()) return;
+      const target = report.insights.find((i) => i.id === insightId);
+      if (!target) return;
+
+      setChallengingInsightId(insightId);
+      setErrorBanner(null);
+      setStatusAnnouncement(`Re-evaluating insight "${target.title}" with your counter-context...`);
+
+      try {
+        const updated = await challengeInsightWithAI(
+          target,
+          counterContext,
+          sources,
+          { apiKey: effectiveApiKey },
+          useLocalPreview,
+        );
+
+        setReport((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            insights: prev.insights.map((ins) => {
+              if (ins.id !== insightId) return ins;
+              return {
+                ...ins,
+                title: updated.updatedTitle,
+                summary: updated.updatedSummary,
+                confidence: updated.updatedConfidence,
+                revisedByUserChallenge: true,
+                challengedHistory: [
+                  ...ins.challengedHistory,
+                  {
+                    id: `chal-${Date.now()}`,
+                    userContext: sanitizeTextInput(counterContext),
+                    updatedReasoning: updated.updatedReasoning,
+                    timestamp: new Date().toISOString(),
+                  },
+                ],
+              };
+            }),
+          };
+        });
+
+        if (updated.fallbackNotice) setErrorBanner(updated.fallbackNotice);
+        setStatusAnnouncement(`Updated insight "${updated.updatedTitle}".`);
+      } finally {
+        setChallengingInsightId(null);
+      }
+    },
+    [report, sources, effectiveApiKey, useLocalPreview],
+  );
+
+  const runActionPlanGeneration = useCallback(async () => {
+    if (!report) {
+      setErrorBanner('Run AI Synthesis first so the Action Plan is grounded in your validated insights.');
+      return;
+    }
+
+    setIsPlanLoading(true);
+    setErrorBanner(null);
+    setStatusAnnouncement('Building your realistic Q1–Q4 next-year action plan...');
+
+    try {
+      const { plan, fallbackNotice } = await generateNextYearPlan(
+        report,
+        sources,
+        { apiKey: effectiveApiKey },
+        useLocalPreview,
+      );
+      setActionPlan(plan);
+      setActiveTab('plan');
+      if (fallbackNotice) setErrorBanner(fallbackNotice);
+      setStatusAnnouncement('Next-Year Q1–Q4 Action Plan generated.');
+    } finally {
+      setIsPlanLoading(false);
+    }
+  }, [report, sources, effectiveApiKey, useLocalPreview]);
+
+  const clearAllData = useCallback(() => {
+    setSources([]);
+    setReport(null);
+    setChatMessages([]);
+    setActionPlan(null);
+    setErrorBanner(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setActiveTab('ingest');
+    setStatusAnnouncement('Cleared all uploaded data, insights, chat history, and action plan.');
+  }, []);
+
+  const shareableStory = useMemo(
+    () => buildShareableStory(sources, report, chatMessages, actionPlan),
+    [sources, report, chatMessages, actionPlan],
+  );
+
+  const value: YearReviewContextValue = useMemo(
+    () => ({
+      activeTab,
+      setActiveTab,
+      theme,
+      toggleTheme,
+      apiKey: effectiveApiKey,
+      setSessionApiKey,
+      hasEnvApiKey: Boolean(envApiKey),
+      useLocalPreview,
+      setUseLocalPreview,
+      isApiModalOpen,
+      setIsApiModalOpen,
+      sources,
+      report,
+      chatMessages,
+      actionPlan,
+      shareableStory,
+      isSynthesizing,
+      isChatLoading,
+      isPlanLoading,
+      challengingInsightId,
+      statusAnnouncement,
+      errorBanner,
+      clearErrorBanner,
+      addFiles,
+      addPastedSource,
+      loadSampleDataset,
+      removeSource,
+      toggleSourcePrivacy,
+      toggleInsightPrivacy,
+      toggleChatPrivacy,
+      runSynthesis,
+      sendChatQuestion,
+      challengeInsight,
+      runActionPlanGeneration,
+      clearAllData,
+    }),
+    [
+      activeTab,
+      theme,
+      toggleTheme,
+      effectiveApiKey,
+      setSessionApiKey,
+      envApiKey,
+      useLocalPreview,
+      isApiModalOpen,
+      sources,
+      report,
+      chatMessages,
+      actionPlan,
+      shareableStory,
+      isSynthesizing,
+      isChatLoading,
+      isPlanLoading,
+      challengingInsightId,
+      statusAnnouncement,
+      errorBanner,
+      clearErrorBanner,
+      addFiles,
+      addPastedSource,
+      loadSampleDataset,
+      removeSource,
+      toggleSourcePrivacy,
+      toggleInsightPrivacy,
+      toggleChatPrivacy,
+      runSynthesis,
+      sendChatQuestion,
+      challengeInsight,
+      runActionPlanGeneration,
+      clearAllData,
+    ],
+  );
+
+  return <YearReviewContext.Provider value={value}>{children}</YearReviewContext.Provider>;
+};
+
+export function useYearReview(): YearReviewContextValue {
+  const ctx = useContext(YearReviewContext);
+  if (!ctx) {
+    throw new Error('useYearReview must be used within a YearReviewProvider.');
+  }
+  return ctx;
+}
