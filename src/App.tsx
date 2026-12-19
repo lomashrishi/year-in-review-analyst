@@ -41,7 +41,7 @@ const WorkspaceShell: React.FC = () => {
   const { activeTab, statusAnnouncement, errorBanner, clearErrorBanner, sources, report } = useYearReview();
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#e8f1f8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen overflow-x-hidden flex flex-col lg:flex-row bg-[#e8f1f8] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-orange-700 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"

@@ -134,7 +134,7 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
     });
   }
 
-  // Turning Point detection
+  // Turning Point detection (explicit inflection keywords OR busiest/largest logged inflection)
   const turningMatches = findRecordsMatching(sources, [
     'turning point',
     'reset',
@@ -145,15 +145,58 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
     'decided',
     'incident',
     'pivot',
+    'launch',
+    'shipped',
+    'milestone',
   ]);
   if (turningMatches.length >= 1) {
     rawInsights.push({
       category: 'turning_point',
-      title: 'Mid-Year Boundary Reset & Delegation Pivot',
-      summary: `A critical inflection point shifted the trajectory from reactive overload to sustainable delivery: delegating legacy load, instituting automated checks, and enforcing protected focus hours.`,
+      title: 'Key Inflection & Execution Shift',
+      summary: `Documented turning points (${turningMatches[0].record.date}: "${turningMatches[0].record.summary.slice(
+        0,
+        100,
+      )}") marked a decisive shift in priorities, ownership, or delivery habits.`,
       confidence: turningMatches.length >= 2 ? 'high' : 'moderate',
       evidence: pickBestCitations(turningMatches, 3),
     });
+  } else if (allTagged.length >= 2) {
+    const sortedByDate = [...allTagged].sort((a, b) => a.record.date.localeCompare(b.record.date));
+    const midRecord = sortedByDate[Math.floor(sortedByDate.length / 2)];
+    rawInsights.push({
+      category: 'turning_point',
+      title: 'Mid-Period Activity Shift (Limited Context)',
+      summary: `Around ${midRecord.record.date}, logged records transition toward "${midRecord.record.summary.slice(
+        0,
+        100,
+      )}", though explicit cause-and-effect notes are sparse.`,
+      confidence: 'insufficient',
+      insufficientReason: 'Records show chronological entries without explicit reflection on why priorities shifted.',
+      evidence: pickBestCitations([midRecord], 1),
+    });
+  }
+
+  // Dynamic Expense Pattern if numeric amounts exist
+  const expenseTagged = allTagged.filter(({ record }) => typeof record.amount === 'number' && record.amount > 0);
+  if (expenseTagged.length >= 2 && drainMatches.length < 2) {
+    const byCat = new Map<string, number>();
+    for (const { record } of expenseTagged) {
+      const cat = record.category || 'General';
+      byCat.set(cat, (byCat.get(cat) ?? 0) + (record.amount ?? 0));
+    }
+    const topCat = [...byCat.entries()].sort((a, b) => b[1] - a[1])[0];
+    const topRows = [...expenseTagged].sort((a, b) => (b.record.amount ?? 0) - (a.record.amount ?? 0));
+    if (topCat) {
+      rawInsights.push({
+        category: 'pattern',
+        title: `Spending Concentrated in "${topCat[0]}" ($${topCat[1].toFixed(2)})`,
+        summary: `Across ${expenseTagged.length} logged expense entries, "${topCat[0]}" accounts for the highest share of tracked spend ($${topCat[1].toFixed(
+          2,
+        )}).`,
+        confidence: expenseTagged.length >= 4 ? 'high' : 'moderate',
+        evidence: pickBestCitations(topRows, 3),
+      });
+    }
   }
 
   // Blind spot 1: Scope / Saying Yes vs Impact
@@ -220,14 +263,17 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   }
 
   const totalSpend = allTagged.reduce((acc, item) => acc + (item.record.amount ?? 0), 0);
+  const confirmedCount = rawInsights.filter((i) => i.confidence !== 'insufficient').length;
 
   const payload = {
     yearLabel: detectedYear,
-    executiveHonestSummary: `Analyzed ${allTagged.length} structured records across ${sources.length} source(s)${
+    executiveHonestSummary: `Analyzed ${allTagged.length} structured record(s) across ${sources.length} source(s)${
       totalSpend > 0 ? ` (including $${totalSpend.toFixed(2)} in logged expenses)` : ''
-    }. Clear, evidence-backed links emerge between meeting/scope overload and fatigue-driven habits, alongside a decisive mid-year reset. However, gaps remain${
-      missingMonths.length ? ` (especially ${missingMonths.join(', ')})` : ''
-    } where the data is too thin for confident claims.`,
+    }. Grounded ${confirmedCount} evidence-backed insight(s)${
+      drainMatches.length >= 2 ? ' linking workload spikes to energy/spending shifts' : ''
+    }${
+      missingMonths.length ? `, while flagging missing coverage in ${missingMonths.join(', ')}` : ''
+    } where data is too thin for confident claims.`,
     insights: rawInsights,
     evidenceGaps,
   };

@@ -71,12 +71,25 @@ export const DataIngestionPanel: React.FC = () => {
               <code>.json</code>), and project retrospectives. Files are parsed locally into compact summaries before AI
               analysis.
             </p>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 pt-1">
+              <span className="rounded-md bg-orange-100 dark:bg-orange-950/60 text-orange-900 dark:text-orange-200 px-2 py-0.5">
+                1. Load / Upload Data
+              </span>
+              <span aria-hidden="true">&rarr;</span>
+              <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+                2. Synthesize &amp; Challenge
+              </span>
+              <span aria-hidden="true">&rarr;</span>
+              <span className="rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 px-2 py-0.5">
+                3. Plan &amp; Export Private-Safe Story
+              </span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={loadSampleDataset}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-600/40 bg-emerald-50 dark:bg-emerald-950/60 px-4 py-2.5 text-sm font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 transition"
+              className="inline-flex items-center gap-2 rounded-xl border border-orange-600/40 bg-orange-50 dark:bg-orange-950/50 px-4 py-2.5 text-sm font-semibold text-orange-800 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/60 transition"
             >
               <Database className="h-4 w-4" aria-hidden="true" />
               <span>Load Sample Year Dataset</span>
@@ -85,7 +98,7 @@ export const DataIngestionPanel: React.FC = () => {
               type="button"
               onClick={runSynthesis}
               disabled={sources.length === 0 || isSynthesizing}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition"
+              className="inline-flex items-center gap-2 rounded-xl bg-orange-700 hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span>{isSynthesizing ? 'Synthesizing...' : 'Synthesize Year with AI'}</span>

@@ -102,36 +102,47 @@ export const TabNavigation: React.FC = () => {
   return (
     <aside
       aria-label="Workspace navigation sidebar"
-      className="no-print w-full lg:w-64 shrink-0 bg-[#263238] text-slate-100 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800"
+      className="no-print w-full lg:w-64 shrink-0 bg-[#263238] text-slate-100 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800 lg:sticky lg:top-0 lg:h-screen"
     >
       <div>
-        {/* User Avatar Header inside Dark Charcoal Sidebar */}
-        <div className="p-5 border-b border-slate-700/70 flex lg:flex-col items-center gap-3 text-left lg:text-center">
+        {/* User Avatar Header inside Dark Charcoal Sidebar (compact on mobile, full on desktop) */}
+        <div className="px-4 py-3 lg:p-5 border-b border-slate-700/70 flex lg:flex-col items-center justify-between lg:justify-center gap-3 text-left lg:text-center">
+          <div className="flex lg:flex-col items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsAuthModalOpen(true)}
+              aria-label="Open workspace account profile"
+              className="flex h-10 w-10 lg:h-14 lg:w-14 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-md ring-2 lg:ring-4 ring-orange-600/25 hover:bg-orange-500 transition"
+            >
+              <User className="h-5 w-5 lg:h-7 lg:w-7" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-xs sm:text-sm font-bold text-white">
+                @{currentUser ? currentUser.name.replace(/\s+/g, '_') : 'Guest_Analyst'}
+              </p>
+              <p className="truncate text-[11px] text-slate-300">
+                {currentUser ? currentUser.email : 'Click avatar to Sign In'}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={() => setIsAuthModalOpen(true)}
-            aria-label="Open workspace account profile"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-md ring-4 ring-orange-600/25 hover:bg-orange-500 transition"
+            onClick={() => setIsApiModalOpen(true)}
+            className="lg:hidden inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-100"
           >
-            <User className="h-7 w-7" aria-hidden="true" />
+            <KeyRound className="h-3 w-3 text-amber-400" aria-hidden="true" />
+            <span>{isGeminiReady ? 'Gemini' : 'Preview'}</span>
           </button>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-white">
-              @{currentUser ? currentUser.name.replace(/\s+/g, '_') : 'Guest_Analyst'}
-            </p>
-            <p className="truncate text-[11px] text-slate-300">
-              {currentUser ? currentUser.email : 'Click avatar to Sign In'}
-            </p>
-          </div>
         </div>
 
-        {/* Vertical Stepper Navigation */}
-        <nav aria-label="Year-in-Review workflows" className="py-2">
+        {/* Responsive Stepper Navigation: wraps cleanly on mobile, full-width rows on desktop */}
+        <nav aria-label="Year-in-Review workflows" className="p-2 lg:p-0 lg:py-2">
           <div
             role="tablist"
             aria-label="Workflow steps"
             aria-orientation="vertical"
-            className="flex flex-wrap lg:flex-col"
+            className="flex flex-wrap lg:flex-col gap-1.5 lg:gap-0"
           >
             {tabs.map((tab, index) => {
               const isActive = activeTab === tab.id;
@@ -149,13 +160,13 @@ export const TabNavigation: React.FC = () => {
                   aria-controls={`panel-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleKeyDown(e, index)}
-                  className={`flex-1 lg:flex-none flex items-center justify-between gap-2 px-4 py-3 text-xs sm:text-sm font-semibold border-b border-slate-700/40 transition ${
+                  className={`inline-flex lg:flex items-center justify-between gap-2 rounded-lg lg:rounded-none px-3 py-2 lg:px-4 lg:py-3 text-xs sm:text-sm font-semibold lg:border-b lg:border-slate-700/40 transition ${
                     isActive
                       ? 'bg-orange-700 text-white shadow-inner'
-                      : 'text-slate-200 hover:bg-slate-800/80'
+                      : 'bg-slate-800/50 lg:bg-transparent text-slate-200 hover:bg-slate-800/80'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
                     {tab.icon}
                     <span className="truncate">{tab.label}</span>
                   </span>
