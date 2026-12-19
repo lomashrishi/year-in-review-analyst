@@ -52,6 +52,10 @@ describe('localPreviewEngine end-to-end workflows', () => {
 
     const august = runLocalChatAnswer('What happened in August with my sleep?', sources, report);
     expect(august.insufficientEvidence).toBe(true);
+
+    const fitness = runLocalChatAnswer('How much did I spend on fitness?', sources, report);
+    expect(fitness.insufficientEvidence).toBe(false);
+    expect(fitness.content).toContain('170.00');
   });
 
   it('updates an insight when challenged and builds a Q1-Q4 action plan', () => {

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarCheck2,
+  Code2,
   FileSearch,
   MessageSquareText,
   RefreshCw,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
 import type { EvidenceCitation, InsightCategory } from '../types';
+import { wrapPromptData } from '../utils/sanitizer';
 import { EvidenceModal } from './EvidenceModal';
 import { InsightCard } from './InsightCard';
 
@@ -29,6 +31,12 @@ export const SynthesisPanel: React.FC = () => {
 
   const [filterCategory, setFilterCategory] = useState<'all' | InsightCategory>('all');
   const [selectedCitation, setSelectedCitation] = useState<EvidenceCitation | null>(null);
+  const [showPromptInspector, setShowPromptInspector] = useState(false);
+
+  const inspectedPromptPayload = useMemo(
+    () => (showPromptInspector ? wrapPromptData(sources) : ''),
+    [showPromptInspector, sources],
+  );
 
   const categoryCounts = useMemo(() => {
     const counts = { pattern: 0, turning_point: 0, blind_spot: 0 };
@@ -158,8 +166,53 @@ export const SynthesisPanel: React.FC = () => {
               <span>Story</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              aria-expanded={showPromptInspector}
+              onClick={() => setShowPromptInspector((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 transition"
+            >
+              <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showPromptInspector ? 'Hide Prompt & JSON' : 'Inspect Prompt & JSON'}</span>
+            </button>
           </div>
         </div>
+
+        {showPromptInspector && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Sanitized Prompt Input (&lt;user_data&gt; XML)
+              </p>
+              <pre className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-[11px] font-mono text-slate-800 dark:text-slate-200 max-h-56 overflow-auto whitespace-pre-wrap">
+                {inspectedPromptPayload}
+              </pre>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Validated Structured JSON Output
+              </p>
+              <pre className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-[11px] font-mono text-emerald-900 dark:text-emerald-200 max-h-56 overflow-auto whitespace-pre-wrap">
+                {JSON.stringify(
+                  {
+                    yearLabel: report.yearLabel,
+                    mode: report.mode,
+                    executiveHonestSummary: report.executiveHonestSummary,
+                    insights: report.insights.map((i) => ({
+                      category: i.category,
+                      title: i.title,
+                      confidence: i.confidence,
+                      evidenceCount: i.evidence.length,
+                    })),
+                    evidenceGaps: report.evidenceGaps,
+                  },
+                  null,
+                  2,
+                )}
+              </pre>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
           {report.coverageByQuarter.map((q) => (

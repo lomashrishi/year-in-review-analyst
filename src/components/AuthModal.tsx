@@ -157,7 +157,7 @@ export const AuthModal: React.FC = () => {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
           {mode === 'signup' && (
             <div>
               <label

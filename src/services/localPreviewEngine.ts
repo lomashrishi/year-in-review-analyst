@@ -299,6 +299,29 @@ export function runLocalChatAnswer(
       }
     }
     if (expenseRecords.length > 0) {
+      const stopWords = new Set(['spend', 'spent', 'money', 'much', 'most', 'happi', 'happy', 'expense', 'expenses', 'cost', 'where', 'what', 'which']);
+      const specificTerms = q
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4 && !stopWords.has(w));
+
+      if (specificTerms.length > 0) {
+        const filtered = expenseRecords.filter(({ record }) => {
+          const hay = `${record.category ?? ''} ${record.summary} ${record.moodOrEnergy ?? ''}`.toLowerCase();
+          return specificTerms.some((term) => hay.includes(term));
+        });
+        if (filtered.length > 0) {
+          const catSum = filtered.reduce((s, e) => s + (e.record.amount ?? 0), 0);
+          return {
+            content: `Across ${filtered.length} matching record(s) for "${specificTerms.join(', ')}", you logged $${catSum.toFixed(
+              2,
+            )}: ${filtered.map((f) => `${f.record.date} ${f.record.summary} ($${(f.record.amount ?? 0).toFixed(2)})`).join('; ')}.`,
+            citations: pickBestCitations(filtered, 3),
+            insufficientEvidence: false,
+          };
+        }
+      }
+
       const sorted = [...expenseRecords].sort((a, b) => (b.record.amount ?? 0) - (a.record.amount ?? 0));
       const top = sorted[0];
       const deliveryTotal = expenseRecords
