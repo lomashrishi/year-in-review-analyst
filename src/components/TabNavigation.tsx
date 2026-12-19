@@ -1,11 +1,36 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { BookOpen, CalendarCheck2, FileUp, MessageSquareText, Sparkles } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarCheck2,
+  ChevronRight,
+  FileUp,
+  KeyRound,
+  LogIn,
+  MessageSquareText,
+  Sparkles,
+  User,
+} from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
 import type { ActiveTab } from '../types';
 
 export const TabNavigation: React.FC = () => {
-  const { activeTab, setActiveTab, sources, report, chatMessages, actionPlan, shareableStory } = useYearReview();
+  const {
+    activeTab,
+    setActiveTab,
+    sources,
+    report,
+    chatMessages,
+    actionPlan,
+    shareableStory,
+    currentUser,
+    setIsAuthModalOpen,
+    setIsApiModalOpen,
+    apiKey,
+    useLocalPreview,
+  } = useYearReview();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const isGeminiReady = Boolean(apiKey.trim()) && !useLocalPreview;
 
   const tabs = useMemo<
     Array<{
@@ -49,7 +74,7 @@ export const TabNavigation: React.FC = () => {
         id: 'story',
         step: 5,
         label: 'Shareable Story',
-        badge: shareableStory.redactedCount > 0 ? `${shareableStory.redactedCount} hidden` : undefined,
+        badge: shareableStory.redactedCount > 0 ? `${shareableStory.redactedCount}` : undefined,
         icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
       },
     ],
@@ -59,8 +84,8 @@ export const TabNavigation: React.FC = () => {
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
       let nextIdx: number | null = null;
-      if (e.key === 'ArrowRight') nextIdx = (index + 1) % tabs.length;
-      else if (e.key === 'ArrowLeft') nextIdx = (index - 1 + tabs.length) % tabs.length;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (index + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (index - 1 + tabs.length) % tabs.length;
       else if (e.key === 'Home') nextIdx = 0;
       else if (e.key === 'End') nextIdx = tabs.length - 1;
 
@@ -75,61 +100,110 @@ export const TabNavigation: React.FC = () => {
   );
 
   return (
-    <nav
-      aria-label="Year-in-Review workflows"
-      className="no-print border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80"
+    <aside
+      aria-label="Workspace navigation sidebar"
+      className="no-print w-full lg:w-64 shrink-0 bg-[#263238] text-slate-100 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div role="tablist" aria-label="Workflow steps" className="flex flex-wrap items-center gap-2 py-2.5">
-          {tabs.map((tab, index) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabRefs.current[index] = el;
-                }}
-                id={`tab-${tab.id}`}
-                type="button"
-                role="tab"
-                tabIndex={isActive ? 0 : -1}
-                aria-selected={isActive}
-                aria-controls={`panel-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={(e) => handleKeyDown(e, index)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-                    : 'bg-white/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span
-                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+      <div>
+        {/* User Avatar Header inside Dark Charcoal Sidebar */}
+        <div className="p-5 border-b border-slate-700/70 flex lg:flex-col items-center gap-3 text-left lg:text-center">
+          <button
+            type="button"
+            onClick={() => setIsAuthModalOpen(true)}
+            aria-label="Open workspace account profile"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-md ring-4 ring-orange-600/25 hover:bg-orange-500 transition"
+          >
+            <User className="h-7 w-7" aria-hidden="true" />
+          </button>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-white">
+              @{currentUser ? currentUser.name.replace(/\s+/g, '_') : 'Guest_Analyst'}
+            </p>
+            <p className="truncate text-[11px] text-slate-300">
+              {currentUser ? currentUser.email : 'Click avatar to Sign In'}
+            </p>
+          </div>
+        </div>
+
+        {/* Vertical Stepper Navigation */}
+        <nav aria-label="Year-in-Review workflows" className="py-2">
+          <div
+            role="tablist"
+            aria-label="Workflow steps"
+            aria-orientation="vertical"
+            className="flex flex-wrap lg:flex-col"
+          >
+            {tabs.map((tab, index) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[index] = el;
+                  }}
+                  id={`tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  tabIndex={isActive ? 0 : -1}
+                  aria-selected={isActive}
+                  aria-controls={`panel-${tab.id}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(e) => handleKeyDown(e, index)}
+                  className={`flex-1 lg:flex-none flex items-center justify-between gap-2 px-4 py-3 text-xs sm:text-sm font-semibold border-b border-slate-700/40 transition ${
                     isActive
-                      ? 'bg-white/25 text-white'
-                      : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+                      ? 'bg-orange-700 text-white shadow-inner'
+                      : 'text-slate-200 hover:bg-slate-800/80'
                   }`}
                 >
-                  {tab.step}
-                </span>
-                {tab.icon}
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    {tab.badge}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {tab.icon}
+                    <span className="truncate">{tab.label}</span>
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {tab.badge && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          isActive ? 'bg-white/25 text-white' : 'bg-slate-700 text-slate-100'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                    <ChevronRight className="h-3.5 w-3.5 opacity-80 hidden lg:inline" aria-hidden="true" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
-    </nav>
+
+      {/* Sidebar Bottom Quick Actions */}
+      <div className="hidden lg:block p-4 border-t border-slate-700/70 space-y-2">
+        <button
+          type="button"
+          onClick={() => setIsApiModalOpen(true)}
+          className="w-full flex items-center justify-between rounded-lg bg-slate-800/90 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 transition"
+        >
+          <span className="inline-flex items-center gap-2">
+            <KeyRound className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+            <span>{isGeminiReady ? 'Gemini API Active' : 'Local Preview Mode'}</span>
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsAuthModalOpen(true)}
+          className="w-full flex items-center justify-between rounded-lg bg-slate-800/90 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 transition"
+        >
+          <span className="inline-flex items-center gap-2">
+            <LogIn className="h-3.5 w-3.5 text-orange-400" aria-hidden="true" />
+            <span>{currentUser ? 'Switch / Sign Out' : 'Sign In / Register'}</span>
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        </button>
+      </div>
+    </aside>
   );
 };
