@@ -10,6 +10,7 @@ import {
 import type {
   ActionPlan,
   ActiveTab,
+  AuthUser,
   ChatMessage,
   DataSource,
   ShareableStory,
@@ -18,11 +19,18 @@ import type {
   SynthesisReport,
   ThemeMode,
 } from '../types';
+import {
+  authenticateAccount,
+  getActiveUserSession,
+  getWorkspaceStorageKey,
+  loginDemoAccount,
+  registerAccount,
+  setActiveUserSession,
+} from '../utils/auth';
 import { parseSourceContent } from '../utils/parsers';
 import { buildShareableStory } from '../utils/privacyFilter';
 import { sanitizeTextInput, validateFileInput } from '../utils/sanitizer';
 
-const STORAGE_KEY = 'yira_workspace_v1';
 const SESSION_API_KEY = 'yira_session_gemini_key';
 
 interface PersistedWorkspace {
@@ -46,6 +54,13 @@ interface YearReviewContextValue {
   setUseLocalPreview: (val: boolean) => void;
   isApiModalOpen: boolean;
   setIsApiModalOpen: (open: boolean) => void;
+  currentUser: AuthUser | null;
+  isAuthModalOpen: boolean;
+  setIsAuthModalOpen: (open: boolean) => void;
+  signInUser: (email: string, password: string) => Promise<string | null>;
+  registerUser: (name: string, email: string, password: string) => Promise<string | null>;
+  signInDemo: () => void;
+  signOutUser: () => void;
   sources: DataSource[];
   report: SynthesisReport | null;
   chatMessages: ChatMessage[];
@@ -82,9 +97,9 @@ function inferCategoryFromFilename(name: string, format: SourceFormat): SourceCa
   return 'journal';
 }
 
-function loadInitialWorkspace(): PersistedWorkspace {
+function loadWorkspaceForKey(storageKey: string): PersistedWorkspace {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
       return {
@@ -111,7 +126,9 @@ function loadInitialWorkspace(): PersistedWorkspace {
 
 export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const envApiKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
-  const initial = useMemo(() => loadInitialWorkspace(), []);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getActiveUserSession());
+  const storageKey = useMemo(() => getWorkspaceStorageKey(currentUser), [currentUser]);
+  const initial = useMemo(() => loadWorkspaceForKey(storageKey), [storageKey]);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('ingest');
   const [theme, setTheme] = useState<ThemeMode>(initial.theme);
@@ -126,6 +143,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     initial.useLocalPreview || (!envApiKey && !sessionStorage.getItem(SESSION_API_KEY)),
   );
   const [isApiModalOpen, setIsApiModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   const [sources, setSources] = useState<DataSource[]>(initial.sources);
   const [report, setReport] = useState<SynthesisReport | null>(initial.report);
@@ -165,14 +183,65 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           theme,
           useLocalPreview,
         };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        localStorage.setItem(storageKey, JSON.stringify(payload));
       } catch {
         // Ignore storage quota errors cleanly
       }
     }, 300);
 
     return () => window.clearTimeout(timer);
-  }, [sources, report, chatMessages, actionPlan, theme, useLocalPreview]);
+  }, [storageKey, sources, report, chatMessages, actionPlan, theme, useLocalPreview]);
+
+  const applyWorkspaceForUser = useCallback((user: AuthUser | null) => {
+    clearGeminiCache();
+    const nextKey = getWorkspaceStorageKey(user);
+    const loaded = loadWorkspaceForKey(nextKey);
+    setCurrentUser(user);
+    setSources(loaded.sources);
+    setReport(loaded.report);
+    setChatMessages(loaded.chatMessages);
+    setActionPlan(loaded.actionPlan);
+    setActiveTab('ingest');
+    setErrorBanner(null);
+  }, []);
+
+  const signInUser = useCallback(
+    async (email: string, password: string): Promise<string | null> => {
+      const res = await authenticateAccount(email, password);
+      if (!res.ok || !res.user) {
+        return res.error || 'Sign-in failed.';
+      }
+      applyWorkspaceForUser(res.user);
+      setStatusAnnouncement(`Signed in as ${res.user.name}.`);
+      return null;
+    },
+    [applyWorkspaceForUser],
+  );
+
+  const registerUser = useCallback(
+    async (name: string, email: string, password: string): Promise<string | null> => {
+      const res = await registerAccount(name, email, password);
+      if (!res.ok || !res.user) {
+        return res.error || 'Registration failed.';
+      }
+      applyWorkspaceForUser(res.user);
+      setStatusAnnouncement(`Created workspace account for ${res.user.name}.`);
+      return null;
+    },
+    [applyWorkspaceForUser],
+  );
+
+  const signInDemo = useCallback(() => {
+    const demo = loginDemoAccount();
+    applyWorkspaceForUser(demo);
+    setStatusAnnouncement('Switched to Demo Analyst workspace.');
+  }, [applyWorkspaceForUser]);
+
+  const signOutUser = useCallback(() => {
+    setActiveUserSession(null);
+    applyWorkspaceForUser(null);
+    setStatusAnnouncement('Signed out to Guest workspace.');
+  }, [applyWorkspaceForUser]);
 
   const setSessionApiKey = useCallback((key: string) => {
     const trimmed = key.trim();
@@ -489,13 +558,13 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setErrorBanner(null);
     clearGeminiCache();
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(storageKey);
     } catch {
       // Ignore
     }
     setActiveTab('ingest');
     setStatusAnnouncement('Cleared all uploaded data, insights, chat history, and action plan.');
-  }, []);
+  }, [storageKey]);
 
   const shareableStory = useMemo(
     () => buildShareableStory(sources, report, chatMessages, actionPlan),
@@ -515,6 +584,13 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setUseLocalPreview,
       isApiModalOpen,
       setIsApiModalOpen,
+      currentUser,
+      isAuthModalOpen,
+      setIsAuthModalOpen,
+      signInUser,
+      registerUser,
+      signInDemo,
+      signOutUser,
       sources,
       report,
       chatMessages,
@@ -549,6 +625,12 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       envApiKey,
       useLocalPreview,
       isApiModalOpen,
+      currentUser,
+      isAuthModalOpen,
+      signInUser,
+      registerUser,
+      signInDemo,
+      signOutUser,
       sources,
       report,
       chatMessages,

@@ -21,6 +21,9 @@ const ShareableStoryPanel = lazy(() =>
 const ApiKeyModal = lazy(() =>
   import('./components/ApiKeyModal').then((m) => ({ default: m.ApiKeyModal })),
 );
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal })),
+);
 
 const PanelFallback: React.FC = () => (
   <div
@@ -90,6 +93,7 @@ const WorkspaceShell: React.FC = () => {
 
       <Suspense fallback={null}>
         <ApiKeyModal />
+        <AuthModal />
       </Suspense>
     </div>
   );
