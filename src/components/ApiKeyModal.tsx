@@ -219,7 +219,7 @@ export const ApiKeyModal: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-orange-700 hover:bg-orange-600 px-4 py-2 text-xs font-semibold text-white transition"
+              className="rounded-full bg-[#1a73e8] hover:bg-[#1557b0] px-5 py-2 text-xs font-semibold text-white transition"
             >
               Save Settings
             </button>

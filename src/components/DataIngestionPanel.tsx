@@ -56,13 +56,13 @@ export const DataIngestionPanel: React.FC = () => {
 
   return (
     <section aria-labelledby="ingest-heading" className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-gradient-to-br from-white via-white to-indigo-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <span className="inline-flex items-center rounded-full bg-orange-100 dark:bg-orange-950/70 border border-orange-300 dark:border-orange-800 px-2.5 py-0.5 text-[11px] font-bold text-orange-900 dark:text-orange-200">
-              Namaste! Step 1 &bull; Bring Your Year&apos;s Story
+            <span className="inline-flex items-center rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 px-2.5 py-0.5 text-[11px] font-bold text-blue-800 dark:text-blue-200">
+              Step 1 &bull; Multi-Format Reflection Studio
             </span>
-            <h2 id="ingest-heading" className="text-xl font-extrabold text-slate-900 dark:text-white">
+            <h2 id="ingest-heading" className="text-xl font-bold text-slate-900 dark:text-white">
               Bring Your Year&apos;s Data Together
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
@@ -72,15 +72,15 @@ export const DataIngestionPanel: React.FC = () => {
               analysis.
             </p>
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 pt-1">
-              <span className="rounded-md bg-orange-100 dark:bg-orange-950/60 text-orange-900 dark:text-orange-200 px-2 py-0.5">
+              <span className="rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800 px-2.5 py-0.5">
                 1. Load / Upload Data
               </span>
               <span aria-hidden="true">&rarr;</span>
-              <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+              <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5">
                 2. Synthesize &amp; Challenge
               </span>
               <span aria-hidden="true">&rarr;</span>
-              <span className="rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 px-2 py-0.5">
+              <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5">
                 3. Plan &amp; Export Private-Safe Story
               </span>
             </div>
@@ -89,7 +89,7 @@ export const DataIngestionPanel: React.FC = () => {
             <button
               type="button"
               onClick={loadSampleDataset}
-              className="inline-flex items-center gap-2 rounded-xl border border-orange-600/40 bg-orange-50 dark:bg-orange-950/50 px-4 py-2.5 text-sm font-semibold text-orange-800 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/60 transition"
+              className="inline-flex items-center gap-2 rounded-full border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-4 py-2.5 text-sm font-semibold text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition"
             >
               <Database className="h-4 w-4" aria-hidden="true" />
               <span>Load Sample Year Dataset</span>
@@ -98,7 +98,7 @@ export const DataIngestionPanel: React.FC = () => {
               type="button"
               onClick={runSynthesis}
               disabled={sources.length === 0 || isSynthesizing}
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-700 hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition"
+              className="inline-flex items-center gap-2 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span>{isSynthesizing ? 'Synthesizing...' : 'Synthesize Year with AI'}</span>

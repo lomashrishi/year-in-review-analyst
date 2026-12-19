@@ -99,23 +99,23 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
       aria-label="Year-in-review live analytics widgets"
       className="no-print grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
     >
-      {/* Card 1: Horizontal Category Bars */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+      {/* Card 1: Horizontal Category Bars (Google Material Blue/Green/Amber/Red) */}
+      <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
             Ingested Records
           </h2>
-          <span className="text-lg font-extrabold text-orange-700 dark:text-orange-400">
+          <span className="rounded-full bg-blue-50 dark:bg-blue-950/70 px-2.5 py-0.5 text-sm font-extrabold text-[#1a73e8] dark:text-blue-300">
             {stats.totalRecords}
           </span>
         </div>
         <div className="space-y-2 text-xs">
           {(
             [
-              { label: 'Journal', val: stats.categoryCounts.journal, color: 'bg-orange-600' },
-              { label: 'Calendar', val: stats.categoryCounts.calendar, color: 'bg-amber-500' },
-              { label: 'Expense', val: stats.categoryCounts.expense, color: 'bg-slate-700 dark:bg-slate-400' },
-              { label: 'Project', val: stats.categoryCounts.project, color: 'bg-emerald-600' },
+              { label: 'Journal', val: stats.categoryCounts.journal, color: 'bg-[#1a73e8]' },
+              { label: 'Calendar', val: stats.categoryCounts.calendar, color: 'bg-[#1e8e3e]' },
+              { label: 'Expense', val: stats.categoryCounts.expense, color: 'bg-[#f9ab00]' },
+              { label: 'Project', val: stats.categoryCounts.project, color: 'bg-[#d93025]' },
             ] as const
           ).map((item) => (
             <div key={item.label} className="space-y-0.5">
@@ -160,7 +160,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
               cy="48"
               r={r}
               fill="none"
-              stroke="#ea580c"
+              stroke="#1a73e8"
               strokeWidth="12"
               strokeDasharray={`${pLen} ${C}`}
               transform="rotate(-90 48 48)"
@@ -170,7 +170,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
               cy="48"
               r={r}
               fill="none"
-              stroke="#f59e0b"
+              stroke="#1e8e3e"
               strokeWidth="12"
               strokeDasharray={`${tLen} ${C}`}
               strokeDashoffset={-pLen}
@@ -181,7 +181,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
               cy="48"
               r={r}
               fill="none"
-              stroke="#334155"
+              stroke="#f9ab00"
               strokeWidth="12"
               strokeDasharray={`${bLen} ${C}`}
               strokeDashoffset={-(pLen + tLen)}
@@ -200,21 +200,21 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
           <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 flex-1">
             <li className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-orange-600" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#1a73e8]" />
                 Patterns
               </span>
               <strong>{stats.patterns}</strong>
             </li>
             <li className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#1e8e3e]" />
                 Turning Pts
               </span>
               <strong>{stats.turning}</strong>
             </li>
             <li className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-700 dark:bg-slate-400" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#f9ab00]" />
                 Blind Spots
               </span>
               <strong>{stats.blind}</strong>
@@ -241,7 +241,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
                 <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">{val}</span>
                 <div className="w-full max-w-[26px] h-14 rounded-t-md bg-slate-200 dark:bg-slate-800 flex items-end overflow-hidden">
                   <div
-                    className="w-full bg-gradient-to-t from-orange-700 to-amber-500 rounded-t-md transition-all duration-300"
+                    className="w-full bg-gradient-to-t from-[#1a73e8] to-sky-400 rounded-t-md transition-all duration-300"
                     style={{ height: `${val === 0 ? 6 : pct}%` }}
                   />
                 </div>
@@ -258,7 +258,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
             Jan–Dec Rhythm
           </h2>
-          <span className="text-[11px] font-semibold text-orange-700 dark:text-orange-400">
+          <span className="text-[11px] font-semibold text-[#1a73e8] dark:text-blue-400">
             {sources.length} Source(s)
           </span>
         </div>
@@ -271,14 +271,14 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
         >
           <defs>
             <linearGradient id="yiraAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ea580c" stopOpacity="0.30" />
-              <stop offset="100%" stopColor="#ea580c" stopOpacity="0.02" />
+              <stop offset="0%" stopColor="#1a73e8" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#1a73e8" stopOpacity="0.02" />
             </linearGradient>
           </defs>
           <polygon points={areaPoints} fill="url(#yiraAreaGrad)" />
           <polyline
             fill="none"
-            stroke="#ea580c"
+            stroke="#1a73e8"
             strokeWidth="3"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -289,7 +289,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
             const y = chartH - padY - (count / maxMonth) * (chartH - padY * 2);
             return (
               <g key={MONTHS[idx]}>
-                <circle cx={x} cy={y} r="3.5" fill="#1e293b" stroke="#f59e0b" strokeWidth="1.5" />
+                <circle cx={x} cy={y} r="3.5" fill="#1e8e3e" stroke="#ffffff" strokeWidth="1.5" />
                 {idx % 3 === 0 && (
                   <text
                     x={x}
