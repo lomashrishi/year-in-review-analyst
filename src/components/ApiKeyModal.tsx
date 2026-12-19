@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyRound, ShieldAlert, X } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
 
@@ -14,6 +14,8 @@ export const ApiKeyModal: React.FC = () => {
   } = useYearReview();
 
   const [draftKey, setDraftKey] = useState(apiKey);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setDraftKey(apiKey);
@@ -21,11 +23,16 @@ export const ApiKeyModal: React.FC = () => {
 
   useEffect(() => {
     if (!isApiModalOpen) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    inputRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsApiModalOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [isApiModalOpen, setIsApiModalOpen]);
 
   if (!isApiModalOpen) return null;
@@ -80,6 +87,7 @@ export const ApiKeyModal: React.FC = () => {
               Session Gemini API Key (Optional)
             </label>
             <input
+              ref={inputRef}
               id="gemini-key-input"
               type="password"
               value={draftKey}

@@ -16,6 +16,34 @@ import {
 } from './localPreviewEngine';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
+const ALLOWED_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']);
+const MAX_CACHE_ENTRIES = 30;
+
+const responseCache = new Map<string, unknown>();
+
+/**
+ * Clears the in-memory Gemini/preview response cache (used on Clear All Data).
+ */
+export function clearGeminiCache(): void {
+  responseCache.clear();
+}
+
+function hashKey(input: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function setCachedValue<T>(key: string, value: T): void {
+  if (responseCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey !== undefined) responseCache.delete(oldestKey);
+  }
+  responseCache.set(key, value);
+}
 
 export interface GeminiConfig {
   apiKey: string;
@@ -148,15 +176,23 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function resolveSafeModel(requested?: string): string {
+  if (requested && ALLOWED_GEMINI_MODELS.has(requested)) {
+    return requested;
+  }
+  return DEFAULT_MODEL;
+}
+
 async function callGeminiStructured<T>(
   apiKey: string,
   userPrompt: string,
   responseSchema: Record<string, unknown>,
-  model = DEFAULT_MODEL,
+  model?: string,
   retries = 1,
 ): Promise<T> {
+  const safeModel = resolveSafeModel(model);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model,
+    safeModel,
   )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -240,18 +276,29 @@ async function callGeminiStructured<T>(
 }
 
 /**
- * Generates an evidence-backed SynthesisReport using Gemini or deterministic Local Preview Mode.
+ * Generates an evidence-backed SynthesisReport using Gemini or deterministic Local Preview Mode,
+ * caching identical source payloads in memory to eliminate redundant LLM calls.
  */
 export async function generateYearSynthesis(
   sources: DataSource[],
   config: GeminiConfig,
   useLocalFallback: boolean,
 ): Promise<{ report: SynthesisReport; fallbackNotice?: string }> {
-  if (useLocalFallback || !config.apiKey.trim()) {
-    return { report: runLocalSynthesis(sources) };
+  const modeKey = useLocalFallback || !config.apiKey.trim() ? 'local' : `gemini:${resolveSafeModel(config.model)}`;
+  const wrappedData = wrapPromptData(sources);
+  const cacheKey = `synth:${modeKey}:${hashKey(wrappedData)}`;
+
+  const cached = responseCache.get(cacheKey) as { report: SynthesisReport } | undefined;
+  if (cached) {
+    return cached;
   }
 
-  const wrappedData = wrapPromptData(sources);
+  if (modeKey === 'local') {
+    const out = { report: runLocalSynthesis(sources) };
+    setCachedValue(cacheKey, out);
+    return out;
+  }
+
   const prompt = `Analyze the following multi-source records for a Year-in-Review reflection.
 Produce:
 - 2 to 3 Patterns (recurring behaviors, energy/productivity cycles, spending trends)
@@ -272,7 +319,9 @@ ${wrappedData}`;
     if (!validated.valid || !validated.report) {
       throw new GeminiApiError(`Schema validation failed: ${validated.errors.join('; ')}`);
     }
-    return { report: validated.report };
+    const out = { report: validated.report };
+    setCachedValue(cacheKey, out);
+    return out;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Gemini call failed';
     return {
@@ -283,7 +332,7 @@ ${wrappedData}`;
 }
 
 /**
- * Interactive "Ask Anything" grounded Q&A.
+ * Interactive "Ask Anything" grounded Q&A with response caching.
  */
 export async function askYearQuestion(
   question: string,
@@ -299,13 +348,26 @@ export async function askYearQuestion(
   fallbackNotice?: string;
 }> {
   const safeQuestion = sanitizeTextInput(question);
-  if (useLocalFallback || !config.apiKey.trim()) {
+  const modeKey = useLocalFallback || !config.apiKey.trim() ? 'local' : `gemini:${resolveSafeModel(config.model)}`;
+  const wrappedData = wrapPromptData(sources);
+  const cacheKey = `chat:${modeKey}:${hashKey(`${safeQuestion}|${wrappedData}`)}`;
+
+  const cached = responseCache.get(cacheKey) as
+    | { answer: string; citations: EvidenceCitation[]; insufficientEvidence: boolean }
+    | undefined;
+  if (cached) {
+    return cached;
+  }
+
+  if (modeKey === 'local') {
     const local = runLocalChatAnswer(safeQuestion, sources, report);
-    return {
+    const out = {
       answer: local.content,
       citations: local.citations ?? [],
       insufficientEvidence: Boolean(local.insufficientEvidence),
     };
+    setCachedValue(cacheKey, out);
+    return out;
   }
 
   const recentHistory = history
@@ -313,7 +375,6 @@ export async function askYearQuestion(
     .map((m) => `${m.role.toUpperCase()}: ${sanitizeTextInput(m.content)}`)
     .join('\n');
 
-  const wrappedData = wrapPromptData(sources);
   const prompt = `Answer the user's question strictly using evidence from <user_data>.
 If evidence is missing or thin, set insufficientEvidence=true and state the gap plainly without guessing.
 Recent conversation context:
@@ -330,11 +391,13 @@ ${wrappedData}`;
       citations: EvidenceCitation[];
     }>(config.apiKey, prompt, CHAT_RESPONSE_SCHEMA, config.model);
 
-    return {
+    const out = {
       answer: result.answer,
       citations: Array.isArray(result.citations) ? result.citations : [],
       insufficientEvidence: Boolean(result.insufficientEvidence),
     };
+    setCachedValue(cacheKey, out);
+    return out;
   } catch (err) {
     const local = runLocalChatAnswer(safeQuestion, sources, report);
     return {
@@ -407,16 +470,25 @@ export async function generateNextYearPlan(
   config: GeminiConfig,
   useLocalFallback: boolean,
 ): Promise<{ plan: ActionPlan; fallbackNotice?: string }> {
-  if (useLocalFallback || !config.apiKey.trim()) {
-    return { plan: runLocalActionPlan(report) };
-  }
-
+  const modeKey = useLocalFallback || !config.apiKey.trim() ? 'local' : `gemini:${resolveSafeModel(config.model)}`;
   const insightDigest = report.insights
     .map(
       (i) =>
         `[${i.category.toUpperCase()} | ${i.confidence}${i.revisedByUserChallenge ? ' | user-refined' : ''}] ${i.title}: ${i.summary}`,
     )
     .join('\n');
+
+  const cacheKey = `plan:${modeKey}:${hashKey(insightDigest)}`;
+  const cached = responseCache.get(cacheKey) as { plan: ActionPlan } | undefined;
+  if (cached) {
+    return cached;
+  }
+
+  if (modeKey === 'local') {
+    const out = { plan: runLocalActionPlan(report) };
+    setCachedValue(cacheKey, out);
+    return out;
+  }
 
   const prompt = `Convert the following validated year-in-review insights and blind spots into a realistic, concrete Q1–Q4 action plan for next year.
 Each quarter must include measurable habits (2 items), concrete milestones (2 items), a risk mitigation tied to identified blind spots, and linkedInsightTitles referencing the insights below.
@@ -443,7 +515,7 @@ Source count: ${sources.length}`;
       }>;
     }>(config.apiKey, prompt, ACTION_PLAN_SCHEMA, config.model);
 
-    return {
+    const out: { plan: ActionPlan } = {
       plan: {
         generatedAt: new Date().toISOString(),
         mode: 'gemini',
@@ -454,6 +526,8 @@ Source count: ${sources.length}`;
         })),
       },
     };
+    setCachedValue(cacheKey, out);
+    return out;
   } catch (err) {
     return {
       plan: runLocalActionPlan(report),

@@ -3,6 +3,7 @@ import { SAMPLE_YEAR_FILES } from '../data/sampleYearDataset';
 import {
   askYearQuestion,
   challengeInsightWithAI,
+  clearGeminiCache,
   generateNextYearPlan,
   generateYearSynthesis,
 } from '../services/geminiService';
@@ -150,19 +151,27 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [theme]);
 
   useEffect(() => {
-    try {
-      const payload: PersistedWorkspace = {
-        sources,
-        report,
-        chatMessages,
-        actionPlan,
-        theme,
-        useLocalPreview,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota errors cleanly
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        // Keep persisted rawContent compact so large uploads never exceed browser localStorage quota
+        const compactSources = sources.map((s) =>
+          s.rawContent.length > 32768 ? { ...s, rawContent: s.compactSummary } : s,
+        );
+        const payload: PersistedWorkspace = {
+          sources: compactSources,
+          report,
+          chatMessages,
+          actionPlan,
+          theme,
+          useLocalPreview,
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors cleanly
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
   }, [sources, report, chatMessages, actionPlan, theme, useLocalPreview]);
 
   const setSessionApiKey = useCallback((key: string) => {
@@ -478,6 +487,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setChatMessages([]);
     setActionPlan(null);
     setErrorBanner(null);
+    clearGeminiCache();
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {

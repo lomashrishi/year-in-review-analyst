@@ -1,26 +1,8 @@
 import React, { useRef, useState } from 'react';
-import {
-  Calendar,
-  Database,
-  DollarSign,
-  FileText,
-  FolderGit2,
-  Lock,
-  Plus,
-  Sparkles,
-  Trash2,
-  Unlock,
-  Upload,
-} from 'lucide-react';
+import { Database, Plus, Sparkles, Upload } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
 import type { SourceCategory, SourceFormat } from '../types';
-
-const CATEGORY_META: Record<SourceCategory, { label: string; icon: React.ReactNode }> = {
-  journal: { label: 'Journal / Notes', icon: <FileText className="h-4 w-4" aria-hidden="true" /> },
-  calendar: { label: 'Calendar Export', icon: <Calendar className="h-4 w-4" aria-hidden="true" /> },
-  expense: { label: 'Expenses / Activity', icon: <DollarSign className="h-4 w-4" aria-hidden="true" /> },
-  project: { label: 'Project / Retro Log', icon: <FolderGit2 className="h-4 w-4" aria-hidden="true" /> },
-};
+import { SourceCard } from './SourceCard';
 
 export const DataIngestionPanel: React.FC = () => {
   const {
@@ -110,7 +92,6 @@ export const DataIngestionPanel: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Multi-file Dropzone */}
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4">
           <h3 className="text-base font-bold text-slate-900 dark:text-white">Upload Multiple Files</h3>
           <div
@@ -155,7 +136,6 @@ export const DataIngestionPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Paste Text / CSV / Markdown */}
         <form
           onSubmit={handlePasteSubmit}
           className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4"
@@ -257,7 +237,6 @@ export const DataIngestionPanel: React.FC = () => {
         </form>
       </div>
 
-      {/* Uploaded Sources Inventory */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -278,74 +257,14 @@ export const DataIngestionPanel: React.FC = () => {
           </div>
         ) : (
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {sources.map((src) => {
-              const meta = CATEGORY_META[src.category];
-              return (
-                <li
-                  key={src.id}
-                  className={`rounded-xl border p-4 space-y-3 transition ${
-                    src.isPrivate
-                      ? 'border-amber-500/50 bg-amber-50/40 dark:bg-amber-950/20'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <div className="mt-0.5 rounded-lg bg-slate-200 dark:bg-slate-800 p-2 text-slate-700 dark:text-slate-200">
-                        {meta.icon}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{src.name}</p>
-                        <p className="text-xs text-slate-600 dark:text-slate-400">
-                          {meta.label} &bull; <code>.{src.format}</code> &bull; {src.records.length} record(s) &bull;{' '}
-                          {(src.sizeBytes / 1024).toFixed(1)} KB
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => removeSource(src.id)}
-                      aria-label={`Remove ${src.name}`}
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/60 dark:hover:text-rose-300 transition"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 text-xs font-mono text-slate-700 dark:text-slate-300 max-h-24 overflow-y-auto whitespace-pre-wrap">
-                    {src.compactSummary.split('\n').slice(0, 4).join('\n')}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={src.isPrivate}
-                      aria-label={`Mark ${src.name} as private`}
-                      onClick={() => toggleSourcePrivacy(src.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        src.isPrivate
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-slate-200 text-slate-800 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      {src.isPrivate ? (
-                        <>
-                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Private (Excluded from Story)</span>
-                        </>
-                      ) : (
-                        <>
-                          <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Mark as Private</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
+            {sources.map((src) => (
+              <SourceCard
+                key={src.id}
+                source={src}
+                onRemove={removeSource}
+                onTogglePrivacy={toggleSourcePrivacy}
+              />
+            ))}
           </ul>
         )}
       </div>

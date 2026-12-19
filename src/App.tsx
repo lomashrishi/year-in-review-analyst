@@ -1,15 +1,37 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { AlertCircle, X } from 'lucide-react';
-import { ActionPlanPanel } from './components/ActionPlanPanel';
-import { ApiKeyModal } from './components/ApiKeyModal';
 import { DataIngestionPanel } from './components/DataIngestionPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
-import { ReflectionChatPanel } from './components/ReflectionChatPanel';
-import { ShareableStoryPanel } from './components/ShareableStoryPanel';
-import { SynthesisPanel } from './components/SynthesisPanel';
 import { TabNavigation } from './components/TabNavigation';
 import { YearReviewProvider, useYearReview } from './context/YearReviewContext';
+
+const SynthesisPanel = lazy(() =>
+  import('./components/SynthesisPanel').then((m) => ({ default: m.SynthesisPanel })),
+);
+const ReflectionChatPanel = lazy(() =>
+  import('./components/ReflectionChatPanel').then((m) => ({ default: m.ReflectionChatPanel })),
+);
+const ActionPlanPanel = lazy(() =>
+  import('./components/ActionPlanPanel').then((m) => ({ default: m.ActionPlanPanel })),
+);
+const ShareableStoryPanel = lazy(() =>
+  import('./components/ShareableStoryPanel').then((m) => ({ default: m.ShareableStoryPanel })),
+);
+const ApiKeyModal = lazy(() =>
+  import('./components/ApiKeyModal').then((m) => ({ default: m.ApiKeyModal })),
+);
+
+const PanelFallback: React.FC = () => (
+  <div
+    role="status"
+    aria-label="Loading workflow panel"
+    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 animate-pulse space-y-3"
+  >
+    <div className="h-5 w-1/3 rounded bg-slate-200 dark:bg-slate-800" />
+    <div className="h-4 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
+  </div>
+);
 
 const WorkspaceShell: React.FC = () => {
   const { activeTab, statusAnnouncement, errorBanner, clearErrorBanner } = useYearReview();
@@ -27,7 +49,6 @@ const WorkspaceShell: React.FC = () => {
       <TabNavigation />
 
       <main id="main-content" className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-        {/* Live polite announcer for WCAG 2.1 AA async updates */}
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>
@@ -52,18 +73,24 @@ const WorkspaceShell: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'ingest' && <DataIngestionPanel />}
-        {activeTab === 'insights' && <SynthesisPanel />}
-        {activeTab === 'chat' && <ReflectionChatPanel />}
-        {activeTab === 'plan' && <ActionPlanPanel />}
-        {activeTab === 'story' && <ShareableStoryPanel />}
+        <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
+          {activeTab === 'ingest' && <DataIngestionPanel />}
+          <Suspense fallback={<PanelFallback />}>
+            {activeTab === 'insights' && <SynthesisPanel />}
+            {activeTab === 'chat' && <ReflectionChatPanel />}
+            {activeTab === 'plan' && <ActionPlanPanel />}
+            {activeTab === 'story' && <ShareableStoryPanel />}
+          </Suspense>
+        </div>
       </main>
 
       <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-4 text-center text-xs text-slate-600 dark:text-slate-400">
         Year-in-Review Analyst &bull; Client-side privacy filtering &bull; Evidence-grounded AI synthesis
       </footer>
 
-      <ApiKeyModal />
+      <Suspense fallback={null}>
+        <ApiKeyModal />
+      </Suspense>
     </div>
   );
 };

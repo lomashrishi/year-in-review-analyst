@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -26,9 +26,14 @@ export const ShareableStoryPanel: React.FC = () => {
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [copied, setCopied] = useState(false);
 
-  const privateSourcesCount = sources.filter((s) => s.isPrivate).length;
-  const privateInsightsCount = report?.insights.filter((i) => i.isPrivate).length ?? 0;
-  const privateChatsCount = chatMessages.filter((m) => m.isPrivate).length;
+  const { privateSourcesCount, privateInsightsCount, privateChatsCount } = useMemo(
+    () => ({
+      privateSourcesCount: sources.filter((s) => s.isPrivate).length,
+      privateInsightsCount: report?.insights.filter((i) => i.isPrivate).length ?? 0,
+      privateChatsCount: chatMessages.filter((m) => m.isPrivate).length,
+    }),
+    [sources, report, chatMessages],
+  );
 
   const currentSlide = shareableStory.slides[activeSlideIdx] ?? shareableStory.slides[0];
 

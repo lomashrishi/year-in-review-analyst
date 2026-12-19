@@ -19,7 +19,7 @@ export interface PublicStoryInput {
 
 /**
  * Filters out all user-marked private sources, insights, private-source citations,
- * and private chat messages before story generation or export.
+ * private chat messages, and private-linked action plan references before story generation or export.
  */
 export function buildPrivacySafeInput(
   sources: DataSource[],
@@ -33,8 +33,8 @@ export function buildPrivacySafeInput(
 
   const rawInsights = report?.insights ?? [];
   const privateInsights = rawInsights.filter((i) => i.isPrivate);
+  const privateInsightTitleSet = new Set(privateInsights.map((i) => i.title.toLowerCase()));
 
-  // Strip citations pointing to private sources; if an insight only cited private sources, exclude it.
   const publicInsights: InsightItem[] = [];
   let hiddenInsightsCount = privateInsights.length;
 
@@ -47,6 +47,7 @@ export function buildPrivacySafeInput(
 
     if (insight.evidence.length > 0 && safeCitations.length === 0) {
       hiddenInsightsCount += 1;
+      privateInsightTitleSet.add(insight.title.toLowerCase());
       continue;
     }
 
@@ -59,40 +60,62 @@ export function buildPrivacySafeInput(
   const privateChats = chatMessages.filter((m) => m.isPrivate);
   const publicChatMessages = chatMessages.filter((m) => !m.isPrivate);
 
-  // Collect sensitive terms (length >= 6) to double-check rendered story output
-  const privateTerms: string[] = [];
+  const safeActionPlan: ActionPlan | null = actionPlan
+    ? {
+        ...actionPlan,
+        quarters: actionPlan.quarters.map((q) => ({
+          ...q,
+          linkedInsightTitles: q.linkedInsightTitles.filter(
+            (t) => !privateInsightTitleSet.has(t.toLowerCase()),
+          ),
+        })),
+      }
+    : null;
+
+  // Deduplicate sensitive terms once for O(1)-regex-compile story verification
+  const termSet = new Set<string>();
   for (const src of privateSources) {
-    if (src.name.trim().length >= 4) privateTerms.push(src.name.trim());
+    const trimmedName = src.name.trim();
+    if (trimmedName.length >= 4) termSet.add(trimmedName);
     for (const rec of src.records) {
-      if (rec.summary.trim().length >= 12) privateTerms.push(rec.summary.trim());
+      const trimmedSummary = rec.summary.trim();
+      if (trimmedSummary.length >= 12) termSet.add(trimmedSummary);
     }
   }
   for (const ins of privateInsights) {
-    if (ins.title.trim().length >= 6) privateTerms.push(ins.title.trim());
+    const trimmedTitle = ins.title.trim();
+    if (trimmedTitle.length >= 6) termSet.add(trimmedTitle);
   }
   for (const msg of privateChats) {
-    if (msg.content.trim().length >= 10) privateTerms.push(msg.content.trim());
+    const trimmedContent = msg.content.trim();
+    if (trimmedContent.length >= 10) termSet.add(trimmedContent);
   }
 
   return {
     publicSources,
     publicInsights,
     publicChatMessages,
-    actionPlan,
+    actionPlan: safeActionPlan,
     redactedCount: privateSources.length + hiddenInsightsCount + privateChats.length,
-    privateTerms,
+    privateTerms: Array.from(termSet),
   };
 }
 
 /**
- * Verifies that no private source names, private insight titles, or private snippets
- * exist in the final ShareableStory slides.
+ * Verifies in a single compiled regex pass that no private source names,
+ * private insight titles, or private snippets exist in the final ShareableStory slides.
  */
 export function verifyStoryPrivacy(story: ShareableStory, privateTerms: string[]): ShareableStory {
   if (privateTerms.length === 0) {
     return { ...story, privacyVerified: true };
   }
 
+  // Sort longest-first so longer phrases match before substrings
+  const sortedEscaped = [...privateTerms]
+    .sort((a, b) => b.length - a.length)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+  const combinedPattern = new RegExp(sortedEscaped.join('|'), 'gi');
   const normalizedTerms = privateTerms.map((t) => t.toLowerCase());
 
   const containsPrivateTerm = (text: string): boolean => {
@@ -100,27 +123,15 @@ export function verifyStoryPrivacy(story: ShareableStory, privateTerms: string[]
     return normalizedTerms.some((term) => lower.includes(term));
   };
 
-  const scrubText = (text: string): string => {
-    let result = text;
-    for (const term of privateTerms) {
-      if (result.toLowerCase().includes(term.toLowerCase())) {
-        const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        result = result.replace(new RegExp(escaped, 'gi'), '[Redacted]');
-      }
-    }
-    return result;
-  };
+  const scrubText = (text: string): string => text.replace(combinedPattern, '[Redacted]');
 
-  const sanitizedSlides: StorySlide[] = story.slides.map((slide) => {
-    const cleanHighlights = slide.highlights.filter((h) => !containsPrivateTerm(h));
-    return {
-      ...slide,
-      title: scrubText(slide.title),
-      subtitle: scrubText(slide.subtitle),
-      body: scrubText(slide.body),
-      highlights: cleanHighlights,
-    };
-  });
+  const sanitizedSlides: StorySlide[] = story.slides.map((slide) => ({
+    ...slide,
+    title: scrubText(slide.title),
+    subtitle: scrubText(slide.subtitle),
+    body: scrubText(slide.body),
+    highlights: slide.highlights.filter((h) => !containsPrivateTerm(h)),
+  }));
 
   const stillLeaks = sanitizedSlides.some(
     (s) =>
@@ -182,7 +193,9 @@ export function buildShareableStory(
         patterns.length > 0
           ? patterns[0].summary
           : 'No public pattern insights available yet (either none generated or marked private).',
-      highlights: patterns.slice(0, 3).map((p) => `${p.title}${p.confidence === 'insufficient' ? ' (Insufficient Evidence)' : ''}`),
+      highlights: patterns
+        .slice(0, 3)
+        .map((p) => `${p.title}${p.confidence === 'insufficient' ? ' (Insufficient Evidence)' : ''}`),
       accent: 'sky',
     },
     {
@@ -199,13 +212,13 @@ export function buildShareableStory(
     {
       id: 'slide-forward',
       title: 'Honest Growth & Next Year',
-      subtitle: actionPlan ? actionPlan.northStar : 'Looking Ahead with Clarity',
+      subtitle: safe.actionPlan ? safe.actionPlan.northStar : 'Looking Ahead with Clarity',
       body:
         blindSpots.length > 0
           ? `Key lesson: ${blindSpots[0].title} — ${blindSpots[0].summary}`
           : 'Clear-eyed reflection sets up sustainable momentum for the coming year.',
-      highlights: actionPlan
-        ? actionPlan.quarters.map((q) => `${q.quarter}: ${q.theme}`)
+      highlights: safe.actionPlan
+        ? safe.actionPlan.quarters.map((q) => `${q.quarter}: ${q.theme}`)
         : blindSpots.slice(0, 2).map((b) => `Watchout: ${b.title}`),
       accent: 'violet',
     },
