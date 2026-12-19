@@ -32,6 +32,13 @@ import { buildShareableStory } from '../utils/privacyFilter';
 import { sanitizeTextInput, validateFileInput } from '../utils/sanitizer';
 
 const SESSION_API_KEY = 'yira_session_gemini_key';
+const VALID_TABS: readonly ActiveTab[] = ['ingest', 'insights', 'chat', 'plan', 'story'];
+
+function getTabFromHash(): ActiveTab {
+  if (typeof window === 'undefined') return 'ingest';
+  const cleaned = window.location.hash.replace(/^#\/?/, '').toLowerCase() as ActiveTab;
+  return VALID_TABS.includes(cleaned) ? cleaned : 'ingest';
+}
 
 interface PersistedWorkspace {
   sources: DataSource[];
@@ -130,7 +137,28 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const storageKey = useMemo(() => getWorkspaceStorageKey(currentUser), [currentUser]);
   const initial = useMemo(() => loadWorkspaceForKey(storageKey), [storageKey]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('ingest');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() => getTabFromHash());
+  const setActiveTab = useCallback((tab: ActiveTab) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined') {
+      const targetHash = `#/${tab}`;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.location.hash) {
+      window.location.hash = `#/${activeTab}`;
+    }
+    const onHashChange = () => {
+      setActiveTabState(getTabFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [activeTab]);
   const [theme, setTheme] = useState<ThemeMode>(initial.theme);
   const [sessionKey, setSessionKeyState] = useState<string>(() => {
     try {
