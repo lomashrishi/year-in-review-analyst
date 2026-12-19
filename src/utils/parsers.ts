@@ -110,7 +110,14 @@ export function parseCsvContent(rawText: string, sourceName: string): ParseOutco
     ? findCol(['summary', 'description', 'title', 'event', 'item', 'merchant', 'note', 'activity', 'task'])
     : 1;
 
-  const records: ParsedRecord[] = dataLines.map((line, index) => {
+  const records: ParsedRecord[] = [];
+  let totalSpend = 0;
+  const categoryTotals = new Map<string, number>();
+  const sampleLines: string[] = [];
+
+  // Single-pass parse + aggregation + compact summary generation
+  for (let index = 0; index < dataLines.length; index += 1) {
+    const line = dataLines[index];
     const cols = splitCsvLine(line);
     const dateVal = dateIdx >= 0 && cols[dateIdx] ? normalizeIsoDate(cols[dateIdx]) : 'Undated';
     const rawAmount = amountIdx >= 0 && cols[amountIdx] ? Number(cols[amountIdx].replace(/[^0-9.-]/g, '')) : NaN;
@@ -123,7 +130,14 @@ export function parseCsvContent(rawText: string, sourceName: string): ParseOutco
         ? cols[summaryIdx]
         : cols.filter((_, idx) => idx !== dateIdx).join(' | ') || line;
 
-    return {
+    if (typeof amount === 'number') {
+      totalSpend += amount;
+    }
+    if (category) {
+      categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + (amount ?? 1));
+    }
+
+    const record: ParsedRecord = {
       id: `${sourceName}-csv-${index + 1}`,
       date: dateVal,
       summary: mainSummary,
@@ -132,14 +146,17 @@ export function parseCsvContent(rawText: string, sourceName: string): ParseOutco
       amount,
       moodOrEnergy,
     };
-  });
+    records.push(record);
 
-  // Build token-optimized summary: aggregate stats + representative rows
-  const totalSpend = records.reduce((sum, r) => sum + (typeof r.amount === 'number' ? r.amount : 0), 0);
-  const categoryTotals = new Map<string, number>();
-  for (const r of records) {
-    if (r.category) {
-      categoryTotals.set(r.category, (categoryTotals.get(r.category) ?? 0) + (r.amount ?? 1));
+    if (sampleLines.length < MAX_COMPACT_LINES) {
+      const extras = [
+        category ? `[${category}]` : '',
+        typeof amount === 'number' ? `(${formatINR(amount)})` : '',
+        moodOrEnergy ? `{${moodOrEnergy}}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      sampleLines.push(`- ${dateVal}: ${mainSummary}${extras ? ` ${extras}` : ''}`);
     }
   }
 
@@ -155,17 +172,6 @@ export function parseCsvContent(rawText: string, sourceName: string): ParseOutco
       .join(', ');
     statParts.push(`Top categories: ${topCats}`);
   }
-
-  const sampleLines = records.slice(0, MAX_COMPACT_LINES).map((r) => {
-    const extras = [
-      r.category ? `[${r.category}]` : '',
-      typeof r.amount === 'number' ? `(${formatINR(r.amount)})` : '',
-      r.moodOrEnergy ? `{${r.moodOrEnergy}}` : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    return `- ${r.date}: ${r.summary}${extras ? ` ${extras}` : ''}`;
-  });
 
   const truncatedNote =
     records.length > MAX_COMPACT_LINES
@@ -266,7 +272,10 @@ export function parseJsonContent(rawText: string, sourceName: string): ParseOutc
   const sanitized = sanitizeTextInput(rawText);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(sanitized);
+    // Strip prototype-pollution keys during JSON parsing
+    parsed = JSON.parse(sanitized, (key, value) =>
+      key === '__proto__' || key === 'constructor' || key === 'prototype' ? undefined : value,
+    );
   } catch {
     return { records: [], compactSummary: '', error: `Invalid JSON in "${sourceName}".` };
   }

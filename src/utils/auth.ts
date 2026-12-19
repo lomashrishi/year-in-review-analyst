@@ -3,6 +3,7 @@ import { sanitizeTextInput } from './sanitizer';
 
 const ACCOUNTS_KEY = 'yira_accounts_v1';
 const ACTIVE_USER_KEY = 'yira_active_user_v1';
+const PBKDF2_ITERATIONS = 100000;
 
 interface StoredAccount {
   id: string;
@@ -32,12 +33,41 @@ function generateSalt(): string {
 }
 
 /**
- * Computes a salted SHA-256 digest using Web Crypto so plaintext passwords are never stored.
+ * Constant-time string comparison to avoid timing side-channels when verifying digests.
+ */
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Derives a salted PBKDF2-HMAC-SHA256 key digest (100,000 iterations) via Web Crypto
+ * so plaintext passwords are never stored.
  */
 export async function hashPasswordWithSalt(password: string, salt: string): Promise<string> {
-  const encoded = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
-  return bytesToHex(new Uint8Array(digest));
+  const encoder = new TextEncoder();
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const derivedBits = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode(salt),
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256,
+  );
+  return bytesToHex(new Uint8Array(derivedBits));
 }
 
 function readStoredAccounts(): StoredAccount[] {
@@ -64,7 +94,7 @@ function isValidEmail(email: string): boolean {
 }
 
 /**
- * Registers a local workspace account with salted password hashing.
+ * Registers a local workspace account with PBKDF2 salted password hashing.
  */
 export async function registerAccount(name: string, email: string, password: string): Promise<AuthResult> {
   const cleanName = sanitizeTextInput(name).slice(0, 60);
@@ -103,7 +133,7 @@ export async function registerAccount(name: string, email: string, password: str
 }
 
 /**
- * Authenticates an existing local workspace account.
+ * Authenticates an existing local workspace account using constant-time digest comparison.
  */
 export async function authenticateAccount(email: string, password: string): Promise<AuthResult> {
   const cleanEmail = email.trim().toLowerCase();
@@ -118,7 +148,7 @@ export async function authenticateAccount(email: string, password: string): Prom
   }
 
   const computedHash = await hashPasswordWithSalt(password, match.salt);
-  if (computedHash !== match.passwordHash) {
+  if (!timingSafeEqualHex(computedHash, match.passwordHash)) {
     return { ok: false, error: 'Invalid email or password.' };
   }
 

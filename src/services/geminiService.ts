@@ -9,12 +9,22 @@ import type {
 } from '../types';
 import { sanitizeTextInput, wrapPromptData } from '../utils/sanitizer';
 import { validateSynthesisResponse } from '../utils/schemaValidator';
-import {
-  runLocalActionPlan,
-  runLocalChallengeUpdate,
-  runLocalChatAnswer,
-  runLocalSynthesis,
-} from './localPreviewEngine';
+
+async function loadLocalEngine() {
+  return import('./localPreviewEngine');
+}
+
+function sanitizeCitations(citations: unknown): EvidenceCitation[] {
+  if (!Array.isArray(citations)) return [];
+  return citations
+    .filter((c): c is EvidenceCitation => Boolean(c && typeof c === 'object'))
+    .map((c) => ({
+      sourceName: sanitizeTextInput(String(c.sourceName ?? '')),
+      date: sanitizeTextInput(String(c.date ?? 'Undated')),
+      quote: sanitizeTextInput(String(c.quote ?? '')),
+    }))
+    .filter((c) => c.sourceName && c.quote);
+}
 
 export interface ProviderSpec {
   id: AIProviderId;
@@ -405,6 +415,7 @@ export async function generateYearSynthesis(
   }
 
   if (modeKey === 'local') {
+    const { runLocalSynthesis } = await loadLocalEngine();
     const out = { report: runLocalSynthesis(sources) };
     setCachedValue(cacheKey, out);
     return out;
@@ -429,6 +440,7 @@ ${wrappedData}`;
     setCachedValue(cacheKey, out);
     return out;
   } catch (err) {
+    const { runLocalSynthesis } = await loadLocalEngine();
     const message = err instanceof Error ? err.message : 'AI provider call failed';
     return {
       report: runLocalSynthesis(sources),
@@ -470,6 +482,7 @@ export async function askYearQuestion(
   }
 
   if (modeKey === 'local') {
+    const { runLocalChatAnswer } = await loadLocalEngine();
     const local = runLocalChatAnswer(safeQuestion, sources, report);
     const out = {
       answer: local.content,
@@ -502,13 +515,14 @@ ${wrappedData}`;
     }>(config, prompt, CHAT_RESPONSE_SCHEMA);
 
     const out = {
-      answer: result.answer,
-      citations: Array.isArray(result.citations) ? result.citations : [],
+      answer: sanitizeTextInput(String(result.answer ?? '')),
+      citations: sanitizeCitations(result.citations),
       insufficientEvidence: Boolean(result.insufficientEvidence),
     };
     setCachedValue(cacheKey, out);
     return out;
   } catch (err) {
+    const { runLocalChatAnswer } = await loadLocalEngine();
     const local = runLocalChatAnswer(safeQuestion, sources, report);
     return {
       answer: local.content,
@@ -537,6 +551,7 @@ export async function challengeInsightWithAI(
 }> {
   const safeCounter = sanitizeTextInput(userCounterContext);
   if (!canUseExternalProvider(config, useLocalFallback)) {
+    const { runLocalChallengeUpdate } = await loadLocalEngine();
     return runLocalChallengeUpdate(insight, safeCounter);
   }
 
@@ -556,13 +571,21 @@ User's Counter-Context: "${safeCounter}"
 ${wrappedData}`;
 
   try {
-    return await callStructuredProvider<{
+    const res = await callStructuredProvider<{
       updatedTitle: string;
       updatedSummary: string;
       updatedConfidence: InsightItem['confidence'];
       updatedReasoning: string;
     }>(config, prompt, CHALLENGE_RESPONSE_SCHEMA);
+
+    return {
+      updatedTitle: sanitizeTextInput(String(res.updatedTitle ?? insight.title)),
+      updatedSummary: sanitizeTextInput(String(res.updatedSummary ?? insight.summary)),
+      updatedConfidence: res.updatedConfidence,
+      updatedReasoning: sanitizeTextInput(String(res.updatedReasoning ?? '')),
+    };
   } catch (err) {
+    const { runLocalChallengeUpdate } = await loadLocalEngine();
     const local = runLocalChallengeUpdate(insight, safeCounter);
     return {
       ...local,
@@ -599,6 +622,7 @@ export async function generateNextYearPlan(
   }
 
   if (modeKey === 'local') {
+    const { runLocalActionPlan } = await loadLocalEngine();
     const out = { plan: runLocalActionPlan(report) };
     setCachedValue(cacheKey, out);
     return out;
@@ -633,16 +657,22 @@ Source count: ${sources.length}`;
       plan: {
         generatedAt: new Date().toISOString(),
         mode: 'gemini',
-        northStar: raw.northStar,
-        quarters: raw.quarters.map((q, idx) => ({
+        northStar: sanitizeTextInput(String(raw.northStar ?? '')),
+        quarters: (Array.isArray(raw.quarters) ? raw.quarters : []).map((q, idx) => ({
           id: `plan-${q.quarter.toLowerCase()}-${idx}`,
-          ...q,
+          quarter: q.quarter,
+          theme: sanitizeTextInput(String(q.theme ?? '')),
+          measurableHabits: (q.measurableHabits ?? []).map((h) => sanitizeTextInput(String(h))),
+          milestones: (q.milestones ?? []).map((m) => sanitizeTextInput(String(m))),
+          riskMitigation: sanitizeTextInput(String(q.riskMitigation ?? '')),
+          linkedInsightTitles: (q.linkedInsightTitles ?? []).map((t) => sanitizeTextInput(String(t))),
         })),
       },
     };
     setCachedValue(cacheKey, out);
     return out;
   } catch (err) {
+    const { runLocalActionPlan } = await loadLocalEngine();
     return {
       plan: runLocalActionPlan(report),
       fallbackNotice: `Generated locally (${err instanceof Error ? err.message : 'API error'}).`,

@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { SAMPLE_YEAR_FILES } from '../data/sampleYearDataset';
 import {
   AI_PROVIDER_CATALOG,
   askYearQuestion,
@@ -91,7 +90,7 @@ interface YearReviewContextValue {
   clearErrorBanner: () => void;
   addFiles: (files: FileList | File[], categoryOverride?: SourceCategory) => Promise<string[]>;
   addPastedSource: (name: string, category: SourceCategory, format: SourceFormat, content: string) => string | null;
-  loadSampleDataset: () => void;
+  loadSampleDataset: () => Promise<void>;
   removeSource: (id: string) => void;
   toggleSourcePrivacy: (id: string) => void;
   toggleInsightPrivacy: (id: string) => void;
@@ -415,7 +414,8 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [createSourceFromRaw],
   );
 
-  const loadSampleDataset = useCallback(() => {
+  const loadSampleDataset = useCallback(async () => {
+    const { SAMPLE_YEAR_FILES } = await import('../data/sampleYearDataset');
     const loaded: DataSource[] = [];
     for (const spec of SAMPLE_YEAR_FILES) {
       const res = createSourceFromRaw(spec.name, spec.category, spec.format, spec.content, Boolean(spec.defaultPrivate));

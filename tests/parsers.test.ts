@@ -110,4 +110,11 @@ END:VCALENDAR`;
     expect(coverage.find((c) => c.quarter === 'Q2')?.status).toBe('thin');
     expect(coverage.find((c) => c.quarter === 'Q3')?.recordCount).toBe(0);
   });
+
+  it('strips prototype-pollution keys during JSON parsing', () => {
+    const malicious = '{"date":"2026-05-01","title":"Safe","__proto__":{"polluted":true}}';
+    const res = parseJsonContent(malicious, 'evil.json');
+    expect(res.records).toHaveLength(1);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });

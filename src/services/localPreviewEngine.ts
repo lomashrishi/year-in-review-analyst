@@ -11,6 +11,12 @@ import type {
 import { computeQuarterCoverage, formatINR } from '../utils/parsers';
 import { validateSynthesisResponse } from '../utils/schemaValidator';
 
+interface IndexedRecord {
+  sourceName: string;
+  record: ParsedRecord;
+  hay: string;
+}
+
 function pickBestCitations(records: Array<{ sourceName: string; record: ParsedRecord }>, limit = 2): EvidenceCitation[] {
   return records.slice(0, limit).map(({ sourceName, record }) => ({
     sourceName,
@@ -19,34 +25,31 @@ function pickBestCitations(records: Array<{ sourceName: string; record: ParsedRe
   }));
 }
 
-function findRecordsMatching(
-  sources: DataSource[],
-  keywords: string[],
-): Array<{ sourceName: string; record: ParsedRecord }> {
-  const matches: Array<{ sourceName: string; record: ParsedRecord }> = [];
+function buildIndexedRecords(sources: DataSource[]): IndexedRecord[] {
+  const indexed: IndexedRecord[] = [];
   for (const src of sources) {
     for (const rec of src.records) {
-      const hay = `${rec.summary} ${rec.category ?? ''} ${rec.moodOrEnergy ?? ''} ${rec.rawLine}`.toLowerCase();
-      if (keywords.some((kw) => hay.includes(kw))) {
-        matches.push({ sourceName: src.name, record: rec });
-      }
+      indexed.push({
+        sourceName: src.name,
+        record: rec,
+        hay: `${rec.summary} ${rec.category ?? ''} ${rec.moodOrEnergy ?? ''} ${rec.rawLine}`.toLowerCase(),
+      });
     }
   }
-  return matches;
+  return indexed;
+}
+
+function matchIndexed(indexed: IndexedRecord[], keywords: string[]): IndexedRecord[] {
+  return indexed.filter((item) => keywords.some((kw) => item.hay.includes(kw)));
 }
 
 /**
- * Deterministic, data-driven local analysis engine used when no Gemini API key
+ * Deterministic, data-driven local analysis engine used when no external AI key
  * is configured or when the user chooses Local Preview Mode.
- * Inspects actual uploaded records rather than returning static canned text.
+ * Pre-indexes records once in O(N) to avoid repeated scans and allocations.
  */
 export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
-  const allTagged: Array<{ sourceName: string; record: ParsedRecord }> = [];
-  for (const src of sources) {
-    for (const rec of src.records) {
-      allTagged.push({ sourceName: src.name, record: rec });
-    }
-  }
+  const allTagged = buildIndexedRecords(sources);
 
   const coverage = computeQuarterCoverage(sources);
   const thinQuarters = coverage.filter((c) => c.status === 'thin').map((c) => c.quarter);
@@ -54,7 +57,9 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   // Detect months with zero records between Jan and Dec if dated YYYY-MM
   const seenMonths = new Set<number>();
   let detectedYear = '2026';
+  let totalSpend = 0;
   for (const { record } of allTagged) {
+    if (typeof record.amount === 'number') totalSpend += record.amount;
     const m = record.date.match(/^(\d{4})-(\d{2})-/);
     if (m) {
       detectedYear = m[1];
@@ -80,7 +85,7 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   }> = [];
 
   // Pattern 1: Stress / overload / late-night spending correlation
-  const drainMatches = findRecordsMatching(sources, [
+  const drainMatches = matchIndexed(allTagged, [
     'exhaust',
     'burn',
     'drain',
@@ -112,7 +117,7 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   }
 
   // Pattern 2: High-satisfaction / energizing habits
-  const energyMatches = findRecordsMatching(sources, [
+  const energyMatches = matchIndexed(allTagged, [
     'energiz',
     'deep work',
     'mentor',
@@ -135,7 +140,7 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   }
 
   // Turning Point detection (explicit inflection keywords OR busiest/largest logged inflection)
-  const turningMatches = findRecordsMatching(sources, [
+  const turningMatches = matchIndexed(allTagged, [
     'turning point',
     'reset',
     'hand off',
@@ -200,7 +205,7 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   }
 
   // Blind spot 1: Scope / Saying Yes vs Impact
-  const blindSpotMatches = findRecordsMatching(sources, [
+  const blindSpotMatches = matchIndexed(allTagged, [
     'blind spot',
     'skipped',
     'saying yes',
@@ -219,8 +224,8 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   }
 
   // Blind spot 2 / Honesty Guardrail: Insufficient Evidence example for missing health/sleep or thin period
-  const sleepMatches = findRecordsMatching(sources, ['sleep', 'hydration', 'steps', 'heart rate']);
-  const gapMentions = findRecordsMatching(sources, ['guesswork', 'never tracked', 'freeze', 'no engineering metrics']);
+  const sleepMatches = matchIndexed(allTagged, ['sleep', 'hydration', 'steps', 'heart rate']);
+  const gapMentions = matchIndexed(allTagged, ['guesswork', 'never tracked', 'freeze', 'no engineering metrics']);
 
   rawInsights.push({
     category: 'blind_spot',
@@ -262,7 +267,6 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
     });
   }
 
-  const totalSpend = allTagged.reduce((acc, item) => acc + (item.record.amount ?? 0), 0);
   const confirmedCount = rawInsights.filter((i) => i.confidence !== 'insufficient').length;
 
   const payload = {
@@ -304,10 +308,11 @@ export function runLocalChatAnswer(
   report: SynthesisReport | null,
 ): Omit<ChatMessage, 'id' | 'role' | 'isPrivate' | 'timestamp'> {
   const q = question.toLowerCase();
+  const indexed = buildIndexedRecords(sources);
 
   // Check if user is asking about something absent or explicitly flagged as untracked
   if (q.includes('august') || q.includes('sleep') || q.includes('diet') || q.includes('calorie')) {
-    const matching = findRecordsMatching(sources, ['august', '2026-08', 'sleep', 'diet', 'calorie', 'guesswork']);
+    const matching = matchIndexed(indexed, ['august', '2026-08', 'sleep', 'diet', 'calorie', 'guesswork']);
     const substantiveMatches = matching.filter(({ record }) => {
       const text = record.summary.toLowerCase();
       return !text.includes('never tracked') && !text.includes('no engineering metrics') && !text.includes('guesswork');
@@ -324,7 +329,7 @@ export function runLocalChatAnswer(
 
   // Check drained / tired / stress questions
   if (q.includes('drain') || q.includes('exhaust') || q.includes('burn') || q.includes('worst') || q.includes('stress')) {
-    const drained = findRecordsMatching(sources, ['exhaust', 'burn', 'incident', 'marathon', 'late', '10pm', 'stress']);
+    const drained = matchIndexed(indexed, ['exhaust', 'burn', 'incident', 'marathon', 'late', '10pm', 'stress']);
     if (drained.length > 0) {
       return {
         content: `Based on your logs, May and June were your most draining months. Two compounding factors show up in the records: (1) consecutive multi-hour cross-team meeting blocks leaving zero recovery breaks, and (2) taking on parallel ownership of AI Migration + Billing Sync without reducing sprint load, culminating in the June 15 P1 incident.`,
@@ -336,14 +341,7 @@ export function runLocalChatAnswer(
 
   // Check spending vs happiness questions
   if (q.includes('spend') || q.includes('money') || q.includes('happi') || q.includes('expense') || q.includes('cost')) {
-    const expenseRecords: Array<{ sourceName: string; record: ParsedRecord }> = [];
-    for (const src of sources) {
-      for (const rec of src.records) {
-        if (typeof rec.amount === 'number') {
-          expenseRecords.push({ sourceName: src.name, record: rec });
-        }
-      }
-    }
+    const expenseRecords = indexed.filter(({ record }) => typeof record.amount === 'number');
     if (expenseRecords.length > 0) {
       const stopWords = new Set(['spend', 'spent', 'money', 'much', 'most', 'happi', 'happy', 'expense', 'expenses', 'cost', 'where', 'what', 'which']);
       const specificTerms = q
@@ -352,10 +350,9 @@ export function runLocalChatAnswer(
         .filter((w) => w.length >= 4 && !stopWords.has(w));
 
       if (specificTerms.length > 0) {
-        const filtered = expenseRecords.filter(({ record }) => {
-          const hay = `${record.category ?? ''} ${record.summary} ${record.moodOrEnergy ?? ''}`.toLowerCase();
-          return specificTerms.some((term) => hay.includes(term));
-        });
+        const filtered = expenseRecords.filter(({ hay }) =>
+          specificTerms.some((term) => hay.includes(term)),
+        );
         if (filtered.length > 0) {
           const catSum = filtered.reduce((s, e) => s + (e.record.amount ?? 0), 0);
           return {
@@ -392,7 +389,7 @@ export function runLocalChatAnswer(
     .split(/\s+/)
     .filter((w) => w.length >= 4 && !['what', 'when', 'where', 'which', 'about', 'year', 'most', 'feel', 'have', 'this', 'that'].includes(w));
 
-  const matched = words.length > 0 ? findRecordsMatching(sources, words) : [];
+  const matched = words.length > 0 ? matchIndexed(indexed, words) : [];
   if (matched.length > 0) {
     return {
       content: `Here is what your records show regarding "${question}": ${matched
