@@ -1,6 +1,6 @@
 # Year-in-Review Analyst
 
-A production-ready GenAI application built for the **Google for Developers PromptWars Warm-up Challenge: "Year-in-Review Analyst"**. It transforms journals, calendar exports, expense CSVs, and project retrospectives into an honest, evidence-grounded reflection, interactive Q&A, a realistic Q1–Q4 action plan, and a privacy-verified shareable story.
+A production-ready GenAI application built for the **Google for Developers PromptWars Main Challenge: "Year-in-Review Analyst"**. It transforms journals, calendar exports, expense CSVs, and project retrospectives into an honest, evidence-grounded reflection, interactive Q&A, a realistic Q1–Q4 action plan, and a privacy-verified shareable story.
 
 ## Folder Structure & Data Flow
 
@@ -11,7 +11,9 @@ src/
 │   ├── ApiKeyModal.tsx
 │   ├── DataIngestionPanel.tsx
 │   ├── ErrorBoundary.tsx
+│   ├── EvidenceModal.tsx      # Click-to-inspect source snippet highlighter
 │   ├── Header.tsx
+│   ├── PrivacyManager.tsx     # Centralized pre-export privacy controls
 │   ├── ReflectionChatPanel.tsx
 │   ├── ShareableStoryPanel.tsx
 │   ├── SynthesisPanel.tsx
@@ -21,7 +23,7 @@ src/
 ├── data/
 │   └── sampleYearDataset.ts   # One-click realistic Q1–Q4 sample files (.md, .ics, .csv, .txt)
 ├── services/
-│   ├── geminiService.ts       # Gemini structured JSON client + prompt-injection wrapping
+│   ├── geminiService.ts       # Gemini structured JSON client + retry + prompt-injection defense
 │   └── localPreviewEngine.ts  # Deterministic local analyzer when no API key is set
 ├── types/
 │   └── index.ts               # Strict TypeScript domain contracts
@@ -31,6 +33,7 @@ src/
     ├── sanitizer.ts           # File validation (5MB cap), XSS stripping, XML delimiter wrapping
     └── schemaValidator.ts     # Evidence-grounding validator & Honesty Guardrail enforcement
 tests/
+├── localPreviewEngine.test.ts
 ├── parsers.test.ts
 ├── privacyFilter.test.ts
 └── schemaValidator.test.ts
@@ -38,10 +41,10 @@ tests/
 
 ### End-to-End Data Flow
 1. **Ingest & Compact**: Uploaded/pasted files are validated (max 5 MB, allowed extensions), sanitized against XSS and XML tag spoofing, and parsed client-side into compact token-efficient summaries (`utils/parsers.ts`).
-2. **Evidence-Grounded Synthesis**: Compacted sources are wrapped inside `<user_data>...</user_data>` tags and analyzed via Gemini Structured JSON Output (or Local Preview Mode). `schemaValidator.ts` enforces that every claim has citations—or automatically downgrades it to `Insufficient Evidence`.
-3. **Ask & Challenge**: Users query their year in natural language and can click **"Challenge / Disagree"** on any insight card to supply counter-context and dynamically update AI reasoning.
+2. **Evidence-Grounded Synthesis**: Compacted sources are wrapped inside `<user_data>...</user_data>` tags and analyzed via Gemini Structured JSON Output with transient-error retry (or Local Preview Mode). `schemaValidator.ts` enforces that every claim has clickable citations (`EvidenceModal.tsx`)—or automatically downgrades it to `Insufficient Evidence`.
+3. **Ask & Challenge**: Users query their year in natural language and can click **"Challenge / Disagree"** on any insight card to supply counter-context and dynamically update AI reasoning (`User-Refined`).
 4. **Next-Year Plan**: Validated insights and blind spots are converted into a concrete Q1–Q4 roadmap with measurable habits, milestones, and risk mitigations.
-5. **Privacy-Safe Story**: Before rendering or exporting the Shareable Story, `privacyFilter.ts` strips all private sources, private insights, citations pointing to private sources, and private chat snippets, then runs a verification pass (`privacyVerified`).
+5. **Privacy-Safe Story**: Before rendering or exporting the Shareable Story, `privacyFilter.ts` and `PrivacyManager.tsx` strip all private sources, private insights, citations pointing to private sources, and private chat snippets, then run a verification pass (`privacyVerified`).
 
 ## Setup & Configuration
 

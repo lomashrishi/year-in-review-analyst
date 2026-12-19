@@ -259,14 +259,18 @@ export function runLocalChatAnswer(
 ): Omit<ChatMessage, 'id' | 'role' | 'isPrivate' | 'timestamp'> {
   const q = question.toLowerCase();
 
-  // Check if user is asking about something absent
+  // Check if user is asking about something absent or explicitly flagged as untracked
   if (q.includes('august') || q.includes('sleep') || q.includes('diet') || q.includes('calorie')) {
     const matching = findRecordsMatching(sources, ['august', '2026-08', 'sleep', 'diet', 'calorie', 'guesswork']);
-    if (matching.length <= 1) {
+    const substantiveMatches = matching.filter(({ record }) => {
+      const text = record.summary.toLowerCase();
+      return !text.includes('never tracked') && !text.includes('no engineering metrics') && !text.includes('guesswork');
+    });
+    if (substantiveMatches.length <= 1) {
       return {
         content:
-          'Insufficient Evidence: Your uploaded sources do not contain enough dated records for that topic or timeframe. Rather than guessing, I can flag this as a tracking gap for next year.',
-        citations: pickBestCitations(matching, 1),
+          'Insufficient Evidence: Your uploaded sources do not contain enough dated records for that topic or timeframe (for example, August metrics and sleep tracking are explicitly missing). Rather than guessing, this is flagged as a tracking gap for next year.',
+        citations: pickBestCitations(matching, 2),
         insufficientEvidence: true,
       };
     }

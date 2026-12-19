@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
 import type { StorySlide } from '../types';
+import { PrivacyManager } from './PrivacyManager';
 
 const ACCENT_STYLES: Record<StorySlide['accent'], string> = {
   emerald:
@@ -228,6 +229,8 @@ export const ShareableStoryPanel: React.FC = () => {
           </article>
         ))}
       </div>
+
+      <PrivacyManager />
     </section>
   );
 };

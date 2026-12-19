@@ -144,74 +144,99 @@ const ACTION_PLAN_SCHEMA = {
   required: ['northStar', 'quarters'],
 };
 
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function callGeminiStructured<T>(
   apiKey: string,
   userPrompt: string,
   responseSchema: Record<string, unknown>,
   model = DEFAULT_MODEL,
+  retries = 1,
 ): Promise<T> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model,
   )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
 
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_INSTRUCTION }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }],
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: SYSTEM_INSTRUCTION }],
           },
-        ],
-        generationConfig: {
-          temperature: 0.25,
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
-      }),
-    });
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.25,
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        }),
+      });
 
-    if (!response.ok) {
-      let errMsg = `Gemini API request failed (${response.status}).`;
-      try {
-        const errBody = (await response.json()) as { error?: { message?: string } };
-        if (errBody?.error?.message) errMsg = errBody.error.message;
-      } catch {
-        // Ignore non-JSON error body
+      if (!response.ok) {
+        let errMsg = `Gemini API request failed (${response.status}).`;
+        try {
+          const errBody = (await response.json()) as { error?: { message?: string } };
+          if (errBody?.error?.message) errMsg = errBody.error.message;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        const apiErr = new GeminiApiError(errMsg, response.status);
+        const isTransient = response.status === 429 || response.status >= 500;
+        if (isTransient && attempt < retries) {
+          await sleep(800 * (attempt + 1));
+          continue;
+        }
+        throw apiErr;
       }
-      throw new GeminiApiError(errMsg, response.status);
-    }
 
-    const data = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
+      const data = (await response.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
 
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      throw new GeminiApiError('Gemini returned an empty response payload.');
-    }
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        throw new GeminiApiError('Gemini returned an empty response payload.');
+      }
 
-    return JSON.parse(rawText) as T;
-  } catch (err) {
-    if (err instanceof GeminiApiError) throw err;
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new GeminiApiError('Gemini API request timed out after 45 seconds.');
+      return JSON.parse(rawText) as T;
+    } catch (err) {
+      if (err instanceof GeminiApiError) {
+        if ((err.isRateLimited || (err.status ?? 0) >= 500) && attempt < retries) {
+          await sleep(800 * (attempt + 1));
+          continue;
+        }
+        throw err;
+      }
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new GeminiApiError('Gemini API request timed out after 45 seconds.');
+      }
+      if (attempt < retries) {
+        await sleep(800 * (attempt + 1));
+        continue;
+      }
+      throw new GeminiApiError(err instanceof Error ? err.message : 'Unknown network error calling Gemini.');
+    } finally {
+      clearTimeout(timeout);
     }
-    throw new GeminiApiError(err instanceof Error ? err.message : 'Unknown network error calling Gemini.');
-  } finally {
-    clearTimeout(timeout);
   }
+
+  throw new GeminiApiError('Gemini API request failed after retries.');
 }
 
 /**

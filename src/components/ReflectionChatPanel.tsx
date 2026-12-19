@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Lock, MessageSquareText, Send, Sparkles, Unlock } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Lock, MessageSquareText, Send, Sparkles, Unlock } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
+import type { EvidenceCitation } from '../types';
+import { EvidenceModal } from './EvidenceModal';
 
 const SUGGESTED_QUESTIONS = [
   'Which months drained me most, and why?',
@@ -13,6 +15,7 @@ export const ReflectionChatPanel: React.FC = () => {
   const { sources, chatMessages, isChatLoading, sendChatQuestion, toggleChatPrivacy, setActiveTab } =
     useYearReview();
   const [input, setInput] = useState('');
+  const [selectedCitation, setSelectedCitation] = useState<EvidenceCitation | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,8 +143,17 @@ export const ReflectionChatPanel: React.FC = () => {
                     <ul className="space-y-1">
                       {msg.citations.map((c, idx) => (
                         <li key={idx} className="text-xs text-slate-700 dark:text-slate-300">
-                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">{c.sourceName}</span> (
-                          {c.date}): &ldquo;{c.quote}&rdquo;
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCitation(c)}
+                            aria-label={`Inspect source snippet from ${c.sourceName} on ${c.date}`}
+                            className="text-left hover:bg-emerald-500/10 rounded px-1.5 py-0.5 -mx-1.5 transition w-full"
+                          >
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-400 underline decoration-emerald-500/40 underline-offset-2">
+                              {c.sourceName}
+                            </span>{' '}
+                            ({c.date}): &ldquo;{c.quote}&rdquo;
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -180,7 +192,37 @@ export const ReflectionChatPanel: React.FC = () => {
             <span>Ask Analyst</span>
           </button>
         </form>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs">
+          <span className="text-slate-600 dark:text-slate-400">
+            Ready to turn your findings into a roadmap or shareable story?
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('plan')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              <span>Next: Q1–Q4 Action Plan</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('story')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/40 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition"
+            >
+              <span>View Shareable Story</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </div>
+
+      <EvidenceModal
+        citation={selectedCitation}
+        sources={sources}
+        onClose={() => setSelectedCitation(null)}
+      />
     </section>
   );
 };
