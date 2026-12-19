@@ -10,6 +10,7 @@ export const TabNavigation: React.FC = () => {
   const tabs = useMemo<
     Array<{
       id: ActiveTab;
+      step: number;
       label: string;
       badge?: string;
       icon: React.ReactNode;
@@ -18,31 +19,36 @@ export const TabNavigation: React.FC = () => {
     () => [
       {
         id: 'ingest',
-        label: '1. Data Ingestion',
+        step: 1,
+        label: 'Data Ingestion',
         badge: sources.length > 0 ? `${sources.length}` : undefined,
         icon: <FileUp className="h-4 w-4" aria-hidden="true" />,
       },
       {
         id: 'insights',
-        label: '2. Evidence Synthesis',
+        step: 2,
+        label: 'Evidence Synthesis',
         badge: report ? `${report.insights.length}` : undefined,
         icon: <Sparkles className="h-4 w-4" aria-hidden="true" />,
       },
       {
         id: 'chat',
-        label: '3. Ask & Challenge',
+        step: 3,
+        label: 'Ask & Challenge',
         badge: chatMessages.length > 0 ? `${chatMessages.length}` : undefined,
         icon: <MessageSquareText className="h-4 w-4" aria-hidden="true" />,
       },
       {
         id: 'plan',
-        label: '4. Next-Year Plan',
+        step: 4,
+        label: 'Next-Year Plan',
         badge: actionPlan ? 'Q1–Q4' : undefined,
         icon: <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />,
       },
       {
         id: 'story',
-        label: '5. Shareable Story',
+        step: 5,
+        label: 'Shareable Story',
         badge: shareableStory.redactedCount > 0 ? `${shareableStory.redactedCount} hidden` : undefined,
         icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
       },
@@ -71,10 +77,10 @@ export const TabNavigation: React.FC = () => {
   return (
     <nav
       aria-label="Year-in-Review workflows"
-      className="no-print border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70"
+      className="no-print border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div role="tablist" aria-label="Workflow steps" className="flex overflow-x-auto gap-1.5 py-2.5">
+        <div role="tablist" aria-label="Workflow steps" className="flex overflow-x-auto gap-2 py-2.5">
           {tabs.map((tab, index) => {
             const isActive = activeTab === tab.id;
             return (
@@ -91,12 +97,21 @@ export const TabNavigation: React.FC = () => {
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleKeyDown(e, index)}
-                className={`shrink-0 inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition ${
                   isActive
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-800'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                    : 'bg-white/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                 }`}
               >
+                <span
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+                    isActive
+                      ? 'bg-white/25 text-white'
+                      : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+                  }`}
+                >
+                  {tab.step}
+                </span>
                 {tab.icon}
                 <span>{tab.label}</span>
                 {tab.badge && (

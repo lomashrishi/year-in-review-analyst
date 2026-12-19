@@ -251,9 +251,13 @@ export const AuthModal: React.FC = () => {
             <span>Continue with Instant Demo Workspace</span>
           </button>
 
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            <span>Passwords are salted and SHA-256 hashed locally via Web Crypto.</span>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-1.5 leading-relaxed">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <span>
+              <strong>Storage:</strong> Accounts &amp; isolated workspaces are saved locally in your browser&apos;s{' '}
+              <code>localStorage</code> (<code>yira_accounts_v1</code>) with salted SHA-256 hashing via Web Crypto—no
+              plaintext passwords or external backend required.
+            </span>
           </p>
         </div>
       </div>
