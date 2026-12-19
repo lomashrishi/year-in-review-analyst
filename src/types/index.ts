@@ -128,3 +128,10 @@ export interface ShareableStory {
 export type ActiveTab = 'ingest' | 'insights' | 'chat' | 'plan' | 'story';
 
 export type ThemeMode = 'dark' | 'light';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  isDemo?: boolean;
+}
