@@ -129,6 +129,8 @@ export type ActiveTab = 'ingest' | 'insights' | 'chat' | 'plan' | 'story';
 
 export type ThemeMode = 'dark' | 'light';
 
+export type AIProviderId = 'gemini' | 'groq' | 'openrouter' | 'ollama';
+
 export interface AuthUser {
   id: string;
   name: string;

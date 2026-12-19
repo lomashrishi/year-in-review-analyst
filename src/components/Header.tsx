@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { KeyRound, LogIn, Moon, Search, Sparkles, Sun, Trash2, UserCheck } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
+import { AI_PROVIDER_CATALOG } from '../services/geminiService';
 
 export const Header: React.FC = () => {
   const {
     theme,
     toggleTheme,
     apiKey,
+    aiProvider,
     useLocalPreview,
     setIsApiModalOpen,
     currentUser,
@@ -19,7 +21,8 @@ export const Header: React.FC = () => {
   } = useYearReview();
 
   const [quickQuery, setQuickQuery] = useState('');
-  const isGeminiReady = Boolean(apiKey.trim()) && !useLocalPreview;
+  const providerRequiresKey = AI_PROVIDER_CATALOG[aiProvider].requiresKey;
+  const isExternalReady = !useLocalPreview && (!providerRequiresKey || Boolean(apiKey.trim()));
 
   const handleQuickSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +79,7 @@ export const Header: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold text-white transition"
           >
             <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{isGeminiReady ? 'Gemini Active' : 'Local Preview'}</span>
+            <span>{isExternalReady ? `${aiProvider.toUpperCase()} Active` : 'Local Preview'}</span>
           </button>
 
           <button

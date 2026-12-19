@@ -1,5 +1,6 @@
 import type {
   ActionPlan,
+  AIProviderId,
   ChatMessage,
   DataSource,
   EvidenceCitation,
@@ -15,14 +16,74 @@ import {
   runLocalSynthesis,
 } from './localPreviewEngine';
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
-const ALLOWED_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']);
-const MAX_CACHE_ENTRIES = 30;
+export interface ProviderSpec {
+  id: AIProviderId;
+  label: string;
+  requiresKey: boolean;
+  keyPlaceholder: string;
+  endpoint?: string;
+  models: ReadonlyArray<{ id: string; label: string }>;
+}
 
+export const AI_PROVIDER_CATALOG: Record<AIProviderId, ProviderSpec> = {
+  gemini: {
+    id: 'gemini',
+    label: 'Google Gemini (Free Tier)',
+    requiresKey: true,
+    keyPlaceholder: 'AIza...',
+    models: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Default Free)' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Fast Free)' },
+      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    ],
+  },
+  groq: {
+    id: 'groq',
+    label: 'Groq (Free Open-Source Cloud)',
+    requiresKey: true,
+    keyPlaceholder: 'gsk_...',
+    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    models: [
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Open Source)' },
+      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant (Open Source)' },
+      { id: 'gemma2-9b-it', label: 'Gemma 2 9B (Open Source)' },
+      { id: 'mixtral-8x7b-32768', label: 'Mixtral 8x7B (Open Source)' },
+    ],
+  },
+  openrouter: {
+    id: 'openrouter',
+    label: 'OpenRouter (Free Open-Source Models)',
+    requiresKey: true,
+    keyPlaceholder: 'sk-or-v1-...',
+    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    models: [
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B Instruct (:free)' },
+      { id: 'google/gemma-3-27b-it:free', label: 'Gemma 3 27B IT (:free)' },
+      { id: 'qwen/qwen-2.5-72b-instruct:free', label: 'Qwen 2.5 72B Instruct (:free)' },
+      { id: 'mistralai/mistral-7b-instruct:free', label: 'Mistral 7B Instruct (:free)' },
+    ],
+  },
+  ollama: {
+    id: 'ollama',
+    label: 'Ollama (100% Free Local Open-Source)',
+    requiresKey: false,
+    keyPlaceholder: 'No API key required (runs on localhost:11434)',
+    endpoint: 'http://localhost:11434/v1/chat/completions',
+    models: [
+      { id: 'llama3.2', label: 'Llama 3.2 (Local Open Source)' },
+      { id: 'qwen2.5', label: 'Qwen 2.5 (Local Open Source)' },
+      { id: 'mistral', label: 'Mistral 7B (Local Open Source)' },
+      { id: 'gemma3', label: 'Gemma 3 (Local Open Source)' },
+    ],
+  },
+};
+
+const MAX_CACHE_ENTRIES = 30;
 const responseCache = new Map<string, unknown>();
 
 /**
- * Clears the in-memory Gemini/preview response cache (used on Clear All Data).
+ * Clears the in-memory AI/preview response cache (used on Clear All Data).
  */
 export function clearGeminiCache(): void {
   responseCache.clear();
@@ -47,6 +108,7 @@ function setCachedValue<T>(key: string, value: T): void {
 
 export interface GeminiConfig {
   apiKey: string;
+  provider?: AIProviderId;
   model?: string;
 }
 
@@ -176,54 +238,96 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function resolveSafeModel(requested?: string): string {
-  if (requested && ALLOWED_GEMINI_MODELS.has(requested)) {
+export function resolveSafeProvider(requested?: AIProviderId): AIProviderId {
+  if (requested && requested in AI_PROVIDER_CATALOG) {
     return requested;
   }
-  return DEFAULT_MODEL;
+  return 'gemini';
 }
 
-async function callGeminiStructured<T>(
-  apiKey: string,
+export function resolveSafeModel(provider: AIProviderId, requested?: string): string {
+  const catalog = AI_PROVIDER_CATALOG[provider];
+  if (requested && catalog.models.some((m) => m.id === requested)) {
+    return requested;
+  }
+  return catalog.models[0].id;
+}
+
+function stripJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+function canUseExternalProvider(config: GeminiConfig, useLocalFallback: boolean): boolean {
+  if (useLocalFallback) return false;
+  const provider = resolveSafeProvider(config.provider);
+  const spec = AI_PROVIDER_CATALOG[provider];
+  return !spec.requiresKey || Boolean(config.apiKey.trim());
+}
+
+async function callStructuredProvider<T>(
+  config: GeminiConfig,
   userPrompt: string,
   responseSchema: Record<string, unknown>,
-  model?: string,
   retries = 1,
 ): Promise<T> {
-  const safeModel = resolveSafeModel(model);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    safeModel,
-  )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const provider = resolveSafeProvider(config.provider);
+  const safeModel = resolveSafeModel(provider, config.model);
+  const spec = AI_PROVIDER_CATALOG[provider];
+
+  const endpoint =
+    provider === 'gemini'
+      ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          safeModel,
+        )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`
+      : spec.endpoint!;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45000);
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (provider !== 'gemini' && config.apiKey.trim()) {
+        headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+      }
+
+      const body =
+        provider === 'gemini'
+          ? JSON.stringify({
+              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+              contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+              generationConfig: {
+                temperature: 0.25,
+                responseMimeType: 'application/json',
+                responseSchema,
+              },
+            })
+          : JSON.stringify({
+              model: safeModel,
+              temperature: 0.25,
+              response_format: { type: 'json_object' },
+              messages: [
+                {
+                  role: 'system',
+                  content: `${SYSTEM_INSTRUCTION}\nReturn strictly valid JSON matching this schema:\n${JSON.stringify(
+                    responseSchema,
+                  )}`,
+                },
+                { role: 'user', content: userPrompt },
+              ],
+            });
+
       const response = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: SYSTEM_INSTRUCTION }],
-          },
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: userPrompt }],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        }),
+        body,
       });
 
       if (!response.ok) {
-        let errMsg = `Gemini API request failed (${response.status}).`;
+        let errMsg = `${spec.label} request failed (${response.status}).`;
         try {
           const errBody = (await response.json()) as { error?: { message?: string } };
           if (errBody?.error?.message) errMsg = errBody.error.message;
@@ -240,17 +344,20 @@ async function callGeminiStructured<T>(
       }
 
       const data = (await response.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        choices?: Array<{ message?: { content?: string } }>;
       };
 
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const rawText =
+        provider === 'gemini'
+          ? data.candidates?.[0]?.content?.parts?.[0]?.text
+          : data.choices?.[0]?.message?.content;
+
       if (!rawText) {
-        throw new GeminiApiError('Gemini returned an empty response payload.');
+        throw new GeminiApiError(`${spec.label} returned an empty response payload.`);
       }
 
-      return JSON.parse(rawText) as T;
+      return JSON.parse(stripJsonFences(rawText)) as T;
     } catch (err) {
       if (err instanceof GeminiApiError) {
         if ((err.isRateLimited || (err.status ?? 0) >= 500) && attempt < retries) {
@@ -260,31 +367,35 @@ async function callGeminiStructured<T>(
         throw err;
       }
       if (err instanceof Error && err.name === 'AbortError') {
-        throw new GeminiApiError('Gemini API request timed out after 45 seconds.');
+        throw new GeminiApiError(`${spec.label} request timed out after 45 seconds.`);
       }
       if (attempt < retries) {
         await sleep(800 * (attempt + 1));
         continue;
       }
-      throw new GeminiApiError(err instanceof Error ? err.message : 'Unknown network error calling Gemini.');
+      throw new GeminiApiError(err instanceof Error ? err.message : `Unknown network error calling ${spec.label}.`);
     } finally {
       clearTimeout(timeout);
     }
   }
 
-  throw new GeminiApiError('Gemini API request failed after retries.');
+  throw new GeminiApiError(`${spec.label} request failed after retries.`);
 }
 
 /**
- * Generates an evidence-backed SynthesisReport using Gemini or deterministic Local Preview Mode,
- * caching identical source payloads in memory to eliminate redundant LLM calls.
+ * Generates an evidence-backed SynthesisReport using Gemini, free/open-source models
+ * (Groq, OpenRouter, Ollama), or Deterministic Local Preview Mode.
  */
 export async function generateYearSynthesis(
   sources: DataSource[],
   config: GeminiConfig,
   useLocalFallback: boolean,
 ): Promise<{ report: SynthesisReport; fallbackNotice?: string }> {
-  const modeKey = useLocalFallback || !config.apiKey.trim() ? 'local' : `gemini:${resolveSafeModel(config.model)}`;
+  const activeExternal = canUseExternalProvider(config, useLocalFallback);
+  const provider = resolveSafeProvider(config.provider);
+  const safeModel = resolveSafeModel(provider, config.model);
+  const modeKey = activeExternal ? `${provider}:${safeModel}` : 'local';
+
   const wrappedData = wrapPromptData(sources);
   const cacheKey = `synth:${modeKey}:${hashKey(wrappedData)}`;
 
@@ -309,12 +420,7 @@ Every insight MUST include real evidence citations matching sourceName, date, an
 ${wrappedData}`;
 
   try {
-    const rawJson = await callGeminiStructured<unknown>(
-      config.apiKey,
-      prompt,
-      SYNTHESIS_RESPONSE_SCHEMA,
-      config.model,
-    );
+    const rawJson = await callStructuredProvider<unknown>(config, prompt, SYNTHESIS_RESPONSE_SCHEMA);
     const validated = validateSynthesisResponse(rawJson, sources, 'gemini');
     if (!validated.valid || !validated.report) {
       throw new GeminiApiError(`Schema validation failed: ${validated.errors.join('; ')}`);
@@ -323,7 +429,7 @@ ${wrappedData}`;
     setCachedValue(cacheKey, out);
     return out;
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gemini call failed';
+    const message = err instanceof Error ? err.message : 'AI provider call failed';
     return {
       report: runLocalSynthesis(sources),
       fallbackNotice: `Switched to Local Preview Mode (${message}).`,
@@ -332,7 +438,7 @@ ${wrappedData}`;
 }
 
 /**
- * Interactive "Ask Anything" grounded Q&A with response caching.
+ * Interactive "Ask Anything" grounded Q&A with response caching across all supported providers.
  */
 export async function askYearQuestion(
   question: string,
@@ -348,7 +454,11 @@ export async function askYearQuestion(
   fallbackNotice?: string;
 }> {
   const safeQuestion = sanitizeTextInput(question);
-  const modeKey = useLocalFallback || !config.apiKey.trim() ? 'local' : `gemini:${resolveSafeModel(config.model)}`;
+  const activeExternal = canUseExternalProvider(config, useLocalFallback);
+  const provider = resolveSafeProvider(config.provider);
+  const safeModel = resolveSafeModel(provider, config.model);
+  const modeKey = activeExternal ? `${provider}:${safeModel}` : 'local';
+
   const wrappedData = wrapPromptData(sources);
   const cacheKey = `chat:${modeKey}:${hashKey(`${safeQuestion}|${wrappedData}`)}`;
 
@@ -385,11 +495,11 @@ User Question: "${safeQuestion}"
 ${wrappedData}`;
 
   try {
-    const result = await callGeminiStructured<{
+    const result = await callStructuredProvider<{
       answer: string;
       insufficientEvidence: boolean;
       citations: EvidenceCitation[];
-    }>(config.apiKey, prompt, CHAT_RESPONSE_SCHEMA, config.model);
+    }>(config, prompt, CHAT_RESPONSE_SCHEMA);
 
     const out = {
       answer: result.answer,
@@ -426,7 +536,7 @@ export async function challengeInsightWithAI(
   fallbackNotice?: string;
 }> {
   const safeCounter = sanitizeTextInput(userCounterContext);
-  if (useLocalFallback || !config.apiKey.trim()) {
+  if (!canUseExternalProvider(config, useLocalFallback)) {
     return runLocalChallengeUpdate(insight, safeCounter);
   }
 
@@ -446,12 +556,12 @@ User's Counter-Context: "${safeCounter}"
 ${wrappedData}`;
 
   try {
-    return await callGeminiStructured<{
+    return await callStructuredProvider<{
       updatedTitle: string;
       updatedSummary: string;
       updatedConfidence: InsightItem['confidence'];
       updatedReasoning: string;
-    }>(config.apiKey, prompt, CHALLENGE_RESPONSE_SCHEMA, config.model);
+    }>(config, prompt, CHALLENGE_RESPONSE_SCHEMA);
   } catch (err) {
     const local = runLocalChallengeUpdate(insight, safeCounter);
     return {
@@ -470,7 +580,11 @@ export async function generateNextYearPlan(
   config: GeminiConfig,
   useLocalFallback: boolean,
 ): Promise<{ plan: ActionPlan; fallbackNotice?: string }> {
-  const modeKey = useLocalFallback || !config.apiKey.trim() ? 'local' : `gemini:${resolveSafeModel(config.model)}`;
+  const activeExternal = canUseExternalProvider(config, useLocalFallback);
+  const provider = resolveSafeProvider(config.provider);
+  const safeModel = resolveSafeModel(provider, config.model);
+  const modeKey = activeExternal ? `${provider}:${safeModel}` : 'local';
+
   const insightDigest = report.insights
     .map(
       (i) =>
@@ -503,7 +617,7 @@ ${report.evidenceGaps.map((g) => `- ${g.area}: ${g.reason}`).join('\n') || 'None
 Source count: ${sources.length}`;
 
   try {
-    const raw = await callGeminiStructured<{
+    const raw = await callStructuredProvider<{
       northStar: string;
       quarters: Array<{
         quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
@@ -513,7 +627,7 @@ Source count: ${sources.length}`;
         riskMitigation: string;
         linkedInsightTitles: string[];
       }>;
-    }>(config.apiKey, prompt, ACTION_PLAN_SCHEMA, config.model);
+    }>(config, prompt, ACTION_PLAN_SCHEMA);
 
     const out: { plan: ActionPlan } = {
       plan: {

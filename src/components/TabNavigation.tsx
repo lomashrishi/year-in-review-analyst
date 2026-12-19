@@ -11,6 +11,7 @@ import {
   User,
 } from 'lucide-react';
 import { useYearReview } from '../context/YearReviewContext';
+import { AI_PROVIDER_CATALOG } from '../services/geminiService';
 import type { ActiveTab } from '../types';
 
 export const TabNavigation: React.FC = () => {
@@ -26,11 +27,13 @@ export const TabNavigation: React.FC = () => {
     setIsAuthModalOpen,
     setIsApiModalOpen,
     apiKey,
+    aiProvider,
     useLocalPreview,
   } = useYearReview();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const isGeminiReady = Boolean(apiKey.trim()) && !useLocalPreview;
+  const providerRequiresKey = AI_PROVIDER_CATALOG[aiProvider].requiresKey;
+  const isExternalReady = !useLocalPreview && (!providerRequiresKey || Boolean(apiKey.trim()));
 
   const tabs = useMemo<
     Array<{
@@ -132,7 +135,7 @@ export const TabNavigation: React.FC = () => {
             className="lg:hidden inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-100"
           >
             <KeyRound className="h-3 w-3 text-amber-400" aria-hidden="true" />
-            <span>{isGeminiReady ? 'Gemini' : 'Preview'}</span>
+            <span>{isExternalReady ? aiProvider.toUpperCase() : 'Preview'}</span>
           </button>
         </div>
 
@@ -198,7 +201,7 @@ export const TabNavigation: React.FC = () => {
         >
           <span className="inline-flex items-center gap-2">
             <KeyRound className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-            <span>{isGeminiReady ? 'Gemini API Active' : 'Local Preview Mode'}</span>
+            <span>{isExternalReady ? `${aiProvider.toUpperCase()} Model Active` : 'Local Preview Mode'}</span>
           </span>
           <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
         </button>

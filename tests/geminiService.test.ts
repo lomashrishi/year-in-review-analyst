@@ -145,4 +145,46 @@ describe('geminiService structured JSON, retry, caching, and fallback', () => {
     const { plan } = await generateNextYearPlan(report, sampleSources, { apiKey: '' }, true);
     expect(plan.quarters).toHaveLength(4);
   });
+
+  it('supports free open-source providers (OpenRouter, Groq, Ollama) with JSON fence stripping', async () => {
+    const payload = {
+      yearLabel: '2026',
+      executiveHonestSummary: 'Open-source model synthesis.',
+      insights: [
+        {
+          category: 'pattern',
+          title: 'Sync Fatigue',
+          summary: 'Meetings caused fatigue.',
+          confidence: 'high',
+          evidence: [{ sourceName: 'journal.md', date: '2026-05-20', quote: 'Exhausted after back-to-back syncs.' }],
+        },
+      ],
+      evidenceGaps: [],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: '```json\n' + JSON.stringify(payload) + '\n```' } }],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const openRouterRes = await generateYearSynthesis(
+      sampleSources,
+      { apiKey: 'or-key', provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+      false,
+    );
+    expect(openRouterRes.report.insights[0].title).toBe('Sync Fatigue');
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://openrouter.ai/api/v1/chat/completions');
+
+    // Ollama works locally without an API key
+    const ollamaRes = await generateYearSynthesis(
+      sampleSources,
+      { apiKey: '', provider: 'ollama', model: 'llama3.2' },
+      false,
+    );
+    expect(ollamaRes.report.insights[0].title).toBe('Sync Fatigue');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('http://localhost:11434/v1/chat/completions');
+  });
 });

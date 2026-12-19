@@ -1,15 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { SAMPLE_YEAR_FILES } from '../data/sampleYearDataset';
 import {
+  AI_PROVIDER_CATALOG,
   askYearQuestion,
   challengeInsightWithAI,
   clearGeminiCache,
   generateNextYearPlan,
   generateYearSynthesis,
+  resolveSafeModel,
+  resolveSafeProvider,
 } from '../services/geminiService';
 import type {
   ActionPlan,
   ActiveTab,
+  AIProviderId,
   AuthUser,
   ChatMessage,
   DataSource,
@@ -32,6 +36,8 @@ import { buildShareableStory } from '../utils/privacyFilter';
 import { sanitizeTextInput, validateFileInput } from '../utils/sanitizer';
 
 const SESSION_API_KEY = 'yira_session_gemini_key';
+const SESSION_PROVIDER_KEY = 'yira_session_provider';
+const SESSION_MODEL_KEY = 'yira_session_model';
 const VALID_TABS: readonly ActiveTab[] = ['ingest', 'insights', 'chat', 'plan', 'story'];
 
 function getTabFromHash(): ActiveTab {
@@ -56,6 +62,9 @@ interface YearReviewContextValue {
   toggleTheme: () => void;
   apiKey: string;
   setSessionApiKey: (key: string) => void;
+  aiProvider: AIProviderId;
+  aiModel: string;
+  setAiProviderAndModel: (provider: AIProviderId, model: string) => void;
   hasEnvApiKey: boolean;
   useLocalPreview: boolean;
   setUseLocalPreview: (val: boolean) => void;
@@ -165,6 +174,21 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return sessionStorage.getItem(SESSION_API_KEY) || '';
     } catch {
       return '';
+    }
+  });
+  const [aiProvider, setAiProviderState] = useState<AIProviderId>(() => {
+    try {
+      return resolveSafeProvider(sessionStorage.getItem(SESSION_PROVIDER_KEY) as AIProviderId | undefined);
+    } catch {
+      return 'gemini';
+    }
+  });
+  const [aiModel, setAiModelState] = useState<string>(() => {
+    try {
+      const prov = resolveSafeProvider(sessionStorage.getItem(SESSION_PROVIDER_KEY) as AIProviderId | undefined);
+      return resolveSafeModel(prov, sessionStorage.getItem(SESSION_MODEL_KEY) || undefined);
+    } catch {
+      return AI_PROVIDER_CATALOG.gemini.models[0].id;
     }
   });
   const [useLocalPreview, setUseLocalPreview] = useState<boolean>(
@@ -281,6 +305,19 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else {
         sessionStorage.removeItem(SESSION_API_KEY);
       }
+    } catch {
+      // Ignore sessionStorage error
+    }
+  }, []);
+
+  const setAiProviderAndModel = useCallback((provider: AIProviderId, model: string) => {
+    const safeProv = resolveSafeProvider(provider);
+    const safeMod = resolveSafeModel(safeProv, model);
+    setAiProviderState(safeProv);
+    setAiModelState(safeMod);
+    try {
+      sessionStorage.setItem(SESSION_PROVIDER_KEY, safeProv);
+      sessionStorage.setItem(SESSION_MODEL_KEY, safeMod);
     } catch {
       // Ignore sessionStorage error
     }
@@ -428,7 +465,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     try {
       const { report: nextReport, fallbackNotice } = await generateYearSynthesis(
         sources,
-        { apiKey: effectiveApiKey },
+        { apiKey: effectiveApiKey, provider: aiProvider, model: aiModel },
         useLocalPreview,
       );
       setReport(nextReport);
@@ -438,13 +475,13 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       setStatusAnnouncement(
         `Synthesis complete: ${nextReport.insights.length} insights generated in ${
-          nextReport.mode === 'gemini' ? 'Gemini AI' : 'Local Preview'
+          nextReport.mode === 'gemini' ? `${AI_PROVIDER_CATALOG[aiProvider].label}` : 'Local Preview'
         } mode.`,
       );
     } finally {
       setIsSynthesizing(false);
     }
-  }, [sources, effectiveApiKey, useLocalPreview]);
+  }, [sources, effectiveApiKey, aiProvider, aiModel, useLocalPreview, setActiveTab]);
 
   const sendChatQuestion = useCallback(
     async (question: string) => {
@@ -474,7 +511,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           sources,
           report,
           [...chatMessages, userMsg],
-          { apiKey: effectiveApiKey },
+          { apiKey: effectiveApiKey, provider: aiProvider, model: aiModel },
           useLocalPreview,
         );
 
@@ -495,7 +532,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setIsChatLoading(false);
       }
     },
-    [sources, report, chatMessages, effectiveApiKey, useLocalPreview],
+    [sources, report, chatMessages, effectiveApiKey, aiProvider, aiModel, useLocalPreview],
   );
 
   const challengeInsight = useCallback(
@@ -513,7 +550,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           target,
           counterContext,
           sources,
-          { apiKey: effectiveApiKey },
+          { apiKey: effectiveApiKey, provider: aiProvider, model: aiModel },
           useLocalPreview,
         );
 
@@ -549,7 +586,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setChallengingInsightId(null);
       }
     },
-    [report, sources, effectiveApiKey, useLocalPreview],
+    [report, sources, effectiveApiKey, aiProvider, aiModel, useLocalPreview],
   );
 
   const runActionPlanGeneration = useCallback(async () => {
@@ -566,7 +603,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const { plan, fallbackNotice } = await generateNextYearPlan(
         report,
         sources,
-        { apiKey: effectiveApiKey },
+        { apiKey: effectiveApiKey, provider: aiProvider, model: aiModel },
         useLocalPreview,
       );
       setActionPlan(plan);
@@ -576,7 +613,7 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     } finally {
       setIsPlanLoading(false);
     }
-  }, [report, sources, effectiveApiKey, useLocalPreview]);
+  }, [report, sources, effectiveApiKey, aiProvider, aiModel, useLocalPreview, setActiveTab]);
 
   const clearAllData = useCallback(() => {
     setSources([]);
@@ -607,6 +644,9 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       toggleTheme,
       apiKey: effectiveApiKey,
       setSessionApiKey,
+      aiProvider,
+      aiModel,
+      setAiProviderAndModel,
       hasEnvApiKey: Boolean(envApiKey),
       useLocalPreview,
       setUseLocalPreview,
@@ -650,6 +690,9 @@ export const YearReviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       toggleTheme,
       effectiveApiKey,
       setSessionApiKey,
+      aiProvider,
+      aiModel,
+      setAiProviderAndModel,
       envApiKey,
       useLocalPreview,
       isApiModalOpen,
