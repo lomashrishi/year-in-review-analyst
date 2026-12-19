@@ -8,7 +8,7 @@ import type {
   ParsedRecord,
   SynthesisReport,
 } from '../types';
-import { computeQuarterCoverage } from '../utils/parsers';
+import { computeQuarterCoverage, formatINR } from '../utils/parsers';
 import { validateSynthesisResponse } from '../utils/schemaValidator';
 
 function pickBestCitations(records: Array<{ sourceName: string; record: ParsedRecord }>, limit = 2): EvidenceCitation[] {
@@ -189,9 +189,9 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
     if (topCat) {
       rawInsights.push({
         category: 'pattern',
-        title: `Spending Concentrated in "${topCat[0]}" ($${topCat[1].toFixed(2)})`,
-        summary: `Across ${expenseTagged.length} logged expense entries, "${topCat[0]}" accounts for the highest share of tracked spend ($${topCat[1].toFixed(
-          2,
+        title: `Spending Concentrated in "${topCat[0]}" (${formatINR(topCat[1])})`,
+        summary: `Across ${expenseTagged.length} logged expense entries, "${topCat[0]}" accounts for the highest share of tracked spend (${formatINR(
+          topCat[1],
         )}).`,
         confidence: expenseTagged.length >= 4 ? 'high' : 'moderate',
         evidence: pickBestCitations(topRows, 3),
@@ -268,7 +268,7 @@ export function runLocalSynthesis(sources: DataSource[]): SynthesisReport {
   const payload = {
     yearLabel: detectedYear,
     executiveHonestSummary: `Analyzed ${allTagged.length} structured record(s) across ${sources.length} source(s)${
-      totalSpend > 0 ? ` (including $${totalSpend.toFixed(2)} in logged expenses)` : ''
+      totalSpend > 0 ? ` (including ${formatINR(totalSpend)} in logged expenses)` : ''
     }. Grounded ${confirmedCount} evidence-backed insight(s)${
       drainMatches.length >= 2 ? ' linking workload spikes to energy/spending shifts' : ''
     }${
@@ -359,9 +359,9 @@ export function runLocalChatAnswer(
         if (filtered.length > 0) {
           const catSum = filtered.reduce((s, e) => s + (e.record.amount ?? 0), 0);
           return {
-            content: `Across ${filtered.length} matching record(s) for "${specificTerms.join(', ')}", you logged $${catSum.toFixed(
-              2,
-            )}: ${filtered.map((f) => `${f.record.date} ${f.record.summary} ($${(f.record.amount ?? 0).toFixed(2)})`).join('; ')}.`,
+            content: `Across ${filtered.length} matching record(s) for "${specificTerms.join(', ')}", you logged ${formatINR(
+              catSum,
+            )}: ${filtered.map((f) => `${f.record.date} ${f.record.summary} (${formatINR(f.record.amount ?? 0)})`).join('; ')}.`,
             citations: pickBestCitations(filtered, 3),
             insufficientEvidence: false,
           };
@@ -375,10 +375,10 @@ export function runLocalChatAnswer(
         .reduce((s, e) => s + (e.record.amount ?? 0), 0);
 
       return {
-        content: `Your single largest logged expense was "${top.record.summary}" ($${top.record.amount?.toFixed(
-          2,
-        )}), which correlated with high restoration and joy. By contrast, $${deliveryTotal.toFixed(
-          2,
+        content: `Your single largest logged expense was "${top.record.summary}" (${formatINR(
+          top.record.amount ?? 0,
+        )}), which correlated with high restoration and joy. By contrast, ${formatINR(
+          deliveryTotal,
         )} went to late-night delivery during May–June burnout weeks, where mood notes explicitly reflect exhaustion and stress eating.`,
         citations: pickBestCitations(sorted, 3),
         insufficientEvidence: false,

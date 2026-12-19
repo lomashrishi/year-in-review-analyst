@@ -55,7 +55,7 @@ describe('localPreviewEngine end-to-end workflows', () => {
 
     const fitness = runLocalChatAnswer('How much did I spend on fitness?', sources, report);
     expect(fitness.insufficientEvidence).toBe(false);
-    expect(fitness.content).toContain('170.00');
+    expect(fitness.content).toContain('4,800.00');
   });
 
   it('updates an insight when challenged and builds a Q1-Q4 action plan', () => {

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import type { DataSource, SynthesisReport } from '../types';
+import { formatINR } from '../utils/parsers';
 
 interface AnalyticsWidgetsProps {
   sources: DataSource[];
@@ -141,7 +142,7 @@ export const AnalyticsWidgets: React.FC<AnalyticsWidgetsProps> = React.memo(({ s
             Insight Mix &amp; Spend
           </h2>
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-            ${stats.totalSpend.toFixed(0)}
+            {formatINR(stats.totalSpend, 0)}
           </span>
         </div>
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { FileText, Quote, X } from 'lucide-react';
 import type { DataSource, EvidenceCitation } from '../types';
+import { formatINR } from '../utils/parsers';
 
 interface EvidenceModalProps {
   citation: EvidenceCitation | null;
@@ -106,7 +107,7 @@ export const EvidenceModal: React.FC<EvidenceModalProps> = ({ citation, sources,
                   >
                     <div className="font-bold text-emerald-700 dark:text-emerald-400">
                       [{rec.date}]{rec.category ? ` [${rec.category}]` : ''}
-                      {typeof rec.amount === 'number' ? ` ($${rec.amount.toFixed(2)})` : ''}
+                      {typeof rec.amount === 'number' ? ` (${formatINR(rec.amount)})` : ''}
                     </div>
                     <div className="whitespace-pre-wrap">{rec.rawLine || rec.summary}</div>
                   </li>

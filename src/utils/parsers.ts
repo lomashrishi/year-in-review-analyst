@@ -10,6 +10,16 @@ export interface ParseOutcome {
 const MAX_COMPACT_LINES = 90;
 
 /**
+ * Formats numeric amounts in Indian Rupees (INR) using en-IN digit grouping.
+ */
+export function formatINR(amount: number, decimals = 2): string {
+  return `₹${amount.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
+
+/**
  * Parses a single CSV line respecting double-quoted values and escaped quotes ("").
  */
 export function splitCsvLine(line: string): string[] {
@@ -93,7 +103,7 @@ export function parseCsvContent(rawText: string, sourceName: string): ParseOutco
     headers.findIndex((h) => keywords.some((kw) => h.includes(kw)));
 
   const dateIdx = hasHeader ? findCol(['date', 'day', 'start', 'timestamp', 'time']) : 0;
-  const amountIdx = hasHeader ? findCol(['amount', 'cost', 'spend', 'price', 'total', 'usd']) : -1;
+  const amountIdx = hasHeader ? findCol(['amount', 'cost', 'spend', 'price', 'total', 'inr', 'rs', 'rupee', 'usd']) : -1;
   const catIdx = hasHeader ? findCol(['category', 'type', 'tag', 'project']) : -1;
   const moodIdx = hasHeader ? findCol(['mood', 'energy', 'rating', 'sentiment', 'feeling']) : -1;
   const summaryIdx = hasHeader
@@ -149,7 +159,7 @@ export function parseCsvContent(rawText: string, sourceName: string): ParseOutco
   const sampleLines = records.slice(0, MAX_COMPACT_LINES).map((r) => {
     const extras = [
       r.category ? `[${r.category}]` : '',
-      typeof r.amount === 'number' ? `($${r.amount.toFixed(2)})` : '',
+      typeof r.amount === 'number' ? `(${formatINR(r.amount)})` : '',
       r.moodOrEnergy ? `{${r.moodOrEnergy}}` : '',
     ]
       .filter(Boolean)
@@ -314,7 +324,7 @@ export function parseJsonContent(rawText: string, sourceName: string): ParseOutc
     .slice(0, MAX_COMPACT_LINES)
     .map(
       (r) =>
-        `- ${r.date}: ${r.summary}${r.category ? ` [${r.category}]` : ''}${typeof r.amount === 'number' ? ` ($${r.amount.toFixed(2)})` : ''}`,
+        `- ${r.date}: ${r.summary}${r.category ? ` [${r.category}]` : ''}${typeof r.amount === 'number' ? ` (${formatINR(r.amount)})` : ''}`,
     );
 
   return {

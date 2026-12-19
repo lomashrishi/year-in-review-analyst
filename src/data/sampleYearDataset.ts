@@ -120,19 +120,19 @@ END:VCALENDAR
     name: 'expenses-2026.csv',
     category: 'expense',
     format: 'csv',
-    content: `Date,Category,Merchant,Amount,MoodNote
-2026-01-10,Fitness,Boulder Climbing Gym,85.00,Energized and grounded
-2026-02-14,Dining,Neighborhood Ramen,42.50,Happy celebration dinner
-2026-03-09,Learning,Systems Design Book Bundle,64.00,Curious and motivated
-2026-05-14,Delivery,LateNight Dash Burgers,38.75,Exhausted after 10pm coding
-2026-05-21,Delivery,LateNight Thai Express,44.20,Stress eating during sync overload
-2026-05-28,Delivery,Midnight Pizza Co,41.90,Burned out and skipped cooking
-2026-06-09,Delivery,LateNight Dash Burgers,39.50,Too tired to grocery shop
-2026-06-16,Coffee,Espresso Bar Triple Shots,28.00,Post-incident exhaustion
-2026-07-12,Fitness,Boulder Climbing Gym,85.00,Back to regular sessions
-2026-09-22,Community,Team Coffee & Pastries,52.00,Grateful after mentoring retro
-2026-10-24,Travel,Mountain Cabin Split,310.00,Deeply restorative weekend
-2026-11-15,Hobbies,Ceramics Studio Workshop,120.00,Joyful offline creative time
+    content: `Date,Category,Merchant,AmountINR,MoodNote
+2026-01-10,Fitness,Equilibrium Climbing Gym,2400.00,Energized and grounded
+2026-02-14,Dining,Neighborhood Biryani House,950.00,Happy celebration dinner
+2026-03-09,Learning,Systems Design Book Bundle,1850.00,Curious and motivated
+2026-05-14,Delivery,LateNight Burger Delivery,680.00,Exhausted after 10pm coding
+2026-05-21,Delivery,LateNight Rolls Express,740.00,Stress eating during sync overload
+2026-05-28,Delivery,Midnight Pizza Co,820.00,Burned out and skipped cooking
+2026-06-09,Delivery,LateNight Burger Delivery,650.00,Too tired to grocery shop
+2026-06-16,Coffee,Third Wave Espresso Shots,460.00,Post-incident exhaustion
+2026-07-12,Fitness,Equilibrium Climbing Gym,2400.00,Back to regular sessions
+2026-09-22,Community,Team Chai & Snacks,1200.00,Grateful after mentoring retro
+2026-10-24,Travel,Coorg Mountain Cabin Split,8500.00,Deeply restorative weekend
+2026-11-15,Hobbies,Pottery & Ceramics Workshop,1900.00,Joyful offline creative time
 `,
   },
   {
