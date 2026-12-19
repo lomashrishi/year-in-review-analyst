@@ -80,7 +80,7 @@ export const TabNavigation: React.FC = () => {
       className="no-print border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div role="tablist" aria-label="Workflow steps" className="flex overflow-x-auto gap-2 py-2.5">
+        <div role="tablist" aria-label="Workflow steps" className="flex flex-wrap items-center gap-2 py-2.5">
           {tabs.map((tab, index) => {
             const isActive = activeTab === tab.id;
             return (
@@ -97,7 +97,7 @@ export const TabNavigation: React.FC = () => {
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleKeyDown(e, index)}
-                className={`shrink-0 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
                   isActive
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
                     : 'bg-white/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
